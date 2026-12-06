@@ -26,6 +26,22 @@
           Complete Level
         </button>
         <button
+          id="btn-hud-pause"
+          class="hud-btn is-hidden"
+          type="button"
+          title="Pause or Resume (P)"
+        >
+          Pause
+        </button>
+        <button
+          id="btn-hud-restart"
+          class="hud-btn is-hidden"
+          type="button"
+          title="Restart Current Level (R)"
+        >
+          Restart
+        </button>
+        <button
           id="btn-hud-levels"
           class="hud-btn is-hidden"
           type="button"
@@ -158,6 +174,56 @@
             </div>
 
             <div id="level-grid" class="level-grid" role="list"></div>
+          </div>
+        </section>
+
+        <!-- Pause Screen -->
+        <section
+          id="screen-pause"
+          class="menu-screen"
+          aria-labelledby="pause-title"
+          hidden
+        >
+          <div class="menu-card pause-card">
+            <p class="menu-kicker">HARBOR OPERATIONS HALTED</p>
+            <h2 id="pause-title" class="panel-title">Game Paused</h2>
+            <p id="pause-subtitle" class="menu-subtitle">
+              Simulation frozen. Resume to continue harbor operations.
+            </p>
+            <div class="menu-actions">
+              <button
+                id="btn-pause-resume"
+                class="menu-btn menu-btn--primary"
+                type="button"
+              >
+                <span class="btn-label">Resume Game</span>
+                <span class="btn-tag">P</span>
+              </button>
+              <button
+                id="btn-pause-restart"
+                class="menu-btn"
+                type="button"
+              >
+                <span class="btn-label">Restart Level</span>
+                <span class="btn-tag">R</span>
+              </button>
+              <button
+                id="btn-pause-levels"
+                class="menu-btn"
+                type="button"
+              >
+                <span class="btn-label">Level Selection</span>
+                <span class="btn-tag">5 Levels</span>
+              </button>
+              <button
+                id="btn-pause-menu"
+                class="menu-btn"
+                type="button"
+              >
+                <span class="btn-label">Main Menu</span>
+                <span class="btn-tag">Esc</span>
+              </button>
+            </div>
           </div>
         </section>
 

@@ -1,22 +1,13 @@
+import { GameObject } from './physics.js';
+
 /**
  * Heavy Cargo Barge entity module for G1167: Fresnel Capstan.
- * Renders armored industrial harbor barges with cargo holds, wheelhouse,
- * navigation lights, mooring cleats, and subtle water bobbing/wake ripples.
+ * Extends GameObject with OBB collision geometry, delta-time kinematics,
+ * mooring endpoints, and animated harbor heave.
  */
-
-export class Barge {
+export class Barge extends GameObject {
   /**
    * @param {object} config
-   * @param {string} [config.id]
-   * @param {string} [config.name]
-   * @param {number} config.x
-   * @param {number} config.y
-   * @param {number} [config.angle=0]
-   * @param {number} [config.length=118]
-   * @param {number} [config.width=50]
-   * @param {string} [config.hullColor='#254a63']
-   * @param {string} [config.trimColor='#d97706']
-   * @param {'crates'|'containers'} [config.cargoStyle='crates']
    */
   constructor({
     id = 'barge',
@@ -30,29 +21,50 @@ export class Barge {
     trimColor = '#d97706',
     cargoStyle = 'crates'
   } = {}) {
-    this.id = id;
+    super({
+      id,
+      x,
+      y,
+      angle,
+      radius: Math.max(length, width) * 0.5,
+      kind: 'barge'
+    });
     this.name = name;
-    this.x = x;
-    this.y = y;
-    this.baseY = y;
-    this.angle = angle;
-    this.baseAngle = angle;
     this.length = length;
     this.width = width;
     this.hullColor = hullColor;
     this.trimColor = trimColor;
     this.cargoStyle = cargoStyle;
-    this.elapsed = Math.random() * Math.PI * 2;
+    this.phaseOffset = (x * 0.017 + y * 0.023) % (Math.PI * 2);
+    this.heaveY = 0;
+    this.rollAngle = 0;
+    this.hovered = false;
   }
 
   /**
-   * Update subtle idle harbor heave and roll.
+   * Return oriented bounding box collider matching the barge hull.
+   * @returns {{ type: 'obb', x: number, y: number, halfW: number, halfH: number, angle: number }}
+   */
+  getCollider() {
+    return {
+      type: 'obb',
+      x: this.x,
+      y: this.y,
+      halfW: this.length * 0.47,
+      halfH: this.width * 0.46,
+      angle: this.angle
+    };
+  }
+
+  /**
+   * Advance barge physics position via delta time and compute subtle wave heave.
    * @param {number} dt
    */
   update(dt) {
-    this.elapsed += dt;
-    this.y = this.baseY + Math.sin(this.elapsed * 1.4) * 1.8;
-    this.angle = this.baseAngle + Math.sin(this.elapsed * 0.95) * 0.018;
+    super.update(dt);
+    const t = this.elapsed + this.phaseOffset;
+    this.heaveY = Math.sin(t * 1.4) * 1.8;
+    this.rollAngle = Math.sin(t * 0.95) * 0.018;
   }
 
   /**
@@ -61,9 +73,10 @@ export class Barge {
    */
   getBowPoint() {
     const offset = this.length * 0.44;
+    const renderAngle = this.angle + this.rollAngle;
     return {
-      x: this.x + Math.cos(this.angle) * offset,
-      y: this.y + Math.sin(this.angle) * offset
+      x: this.x + Math.cos(renderAngle) * offset,
+      y: this.y + this.heaveY + Math.sin(renderAngle) * offset
     };
   }
 
@@ -73,9 +86,10 @@ export class Barge {
    */
   getSternPoint() {
     const offset = -this.length * 0.44;
+    const renderAngle = this.angle + this.rollAngle;
     return {
-      x: this.x + Math.cos(this.angle) * offset,
-      y: this.y + Math.sin(this.angle) * offset
+      x: this.x + Math.cos(renderAngle) * offset,
+      y: this.y + this.heaveY + Math.sin(renderAngle) * offset
     };
   }
 
@@ -88,14 +102,16 @@ export class Barge {
     const halfW = this.width * 0.5;
 
     ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.rotate(this.angle);
+    ctx.translate(this.x, this.y + this.heaveY);
+    ctx.rotate(this.angle + this.rollAngle);
 
     // Animated waterline ripple halo around hull
-    const rippleExpand = 5 + Math.sin(this.elapsed * 2.1) * 1.5;
+    const rippleExpand = 5 + Math.sin((this.elapsed + this.phaseOffset) * 2.1) * 1.5;
     this._traceHullPath(ctx, halfL + rippleExpand, halfW + rippleExpand);
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.16)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = this.hovered
+      ? 'rgba(246, 201, 93, 0.45)'
+      : 'rgba(186, 230, 253, 0.16)';
+    ctx.lineWidth = this.hovered ? 2.5 : 2;
     ctx.stroke();
 
     // Underwater hull shadow
@@ -111,7 +127,7 @@ export class Barge {
     ctx.fillStyle = this.hullColor;
     ctx.fill();
     ctx.lineWidth = 2.4;
-    ctx.strokeStyle = '#9ecae0';
+    ctx.strokeStyle = this.colliding ? '#f87171' : '#9ecae0';
     ctx.stroke();
 
     // Gunwale inner deck recess
@@ -148,7 +164,6 @@ export class Barge {
     ctx.fill();
     ctx.stroke();
 
-    // Cabin roof & warm lit bridge windows
     ctx.fillStyle = '#334e61';
     ctx.beginPath();
     ctx.roundRect(cabinX + 4, -cabinH * 0.36, cabinW - 8, cabinH * 0.72, 2);
@@ -218,7 +233,6 @@ export class Barge {
         ctx.fill();
         ctx.stroke();
 
-        // Container ribbing lines
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
         ctx.lineWidth = 1;
         for (let rx = b.x + 6; rx < b.x + b.w - 3; rx += 6) {
@@ -231,7 +245,6 @@ export class Barge {
       return;
     }
 
-    // Timber & ballast crates style
     const crates = [
       { x: -16, y: -15, w: 28, h: 14, color: '#9a6b3e' },
       { x: -16, y: 2, w: 28, h: 13, color: '#7c532e' },

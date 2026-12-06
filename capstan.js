@@ -1,20 +1,12 @@
+import { GameObject } from './physics.js';
+
 /**
  * Beacon-Prism Capstan entity module for G1167: Fresnel Capstan.
- * Renders a heavy maritime winch capstan housing a glowing Fresnel prism optic.
+ * Extends reusable GameObject with rotary winch kinematics and Fresnel prism rendering.
  */
-
-export class Capstan {
+export class Capstan extends GameObject {
   /**
    * @param {object} config
-   * @param {string} [config.id]
-   * @param {number} config.x
-   * @param {number} config.y
-   * @param {number} [config.radius=28]
-   * @param {number} [config.angle=0]
-   * @param {number} [config.spinSpeed=0.3]
-   * @param {number} [config.beamSpread=0.16]
-   * @param {number} [config.beamRange=300]
-   * @param {string} [config.prismColor='#5eead4']
    */
   constructor({
     id = 'capstan',
@@ -27,25 +19,41 @@ export class Capstan {
     beamRange = 300,
     prismColor = '#5eead4'
   } = {}) {
-    this.id = id;
-    this.x = x;
-    this.y = y;
-    this.radius = radius;
-    this.angle = angle;
+    super({
+      id,
+      x,
+      y,
+      angle,
+      angularVelocity: spinSpeed,
+      radius,
+      kind: 'capstan'
+    });
     this.spinSpeed = spinSpeed;
     this.beamSpread = beamSpread;
     this.beamRange = beamRange;
     this.prismColor = prismColor;
-    this.elapsed = 0;
+    this.hovered = false;
   }
 
   /**
-   * Advance capstan rotation and prism pulse.
+   * Return caisson collision circle.
+   * @returns {{ type: 'circle', x: number, y: number, radius: number }}
+   */
+  getCollider() {
+    return {
+      type: 'circle',
+      x: this.x,
+      y: this.y,
+      radius: this.radius * 1.38
+    };
+  }
+
+  /**
+   * Advance capstan rotation and prism pulse via delta time.
    * @param {number} dt
    */
   update(dt) {
-    this.elapsed += dt;
-    this.angle = (this.angle + dt * this.spinSpeed) % (Math.PI * 2);
+    super.update(dt);
   }
 
   /**
@@ -58,6 +66,15 @@ export class Capstan {
 
     ctx.save();
     ctx.translate(this.x, this.y);
+
+    // Interactive hover ring when pointer is over the capstan
+    if (this.hovered) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.75, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(246, 201, 93, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
 
     // Submerged piling surf ring
     ctx.beginPath();
@@ -78,7 +95,7 @@ export class Capstan {
 
     this._drawPolygon(ctx, 8, r * 1.42, Math.PI / 8);
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#607d91';
+    ctx.strokeStyle = this.colliding ? '#f87171' : '#607d91';
     ctx.stroke();
 
     // Inner cast-iron mounting ring + rivets
@@ -119,11 +136,9 @@ export class Capstan {
       ctx.save();
       ctx.rotate((i * Math.PI) / 2);
 
-      // Shadow
       ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
       ctx.fillRect(r * 0.55, -2.5, r * 0.78, 7);
 
-      // Wooden handle bar
       ctx.fillStyle = '#8f5f39';
       ctx.strokeStyle = '#4a2e19';
       ctx.lineWidth = 1.2;
@@ -132,7 +147,6 @@ export class Capstan {
       ctx.fill();
       ctx.stroke();
 
-      // Brass cap tip
       ctx.fillStyle = '#f6c95d';
       ctx.beginPath();
       ctx.roundRect(r * 1.16, -3.5, r * 0.16, 7, 2);
@@ -174,7 +188,6 @@ export class Capstan {
     ctx.fillStyle = glow;
     ctx.fill();
 
-    // Outer hexagonal crystal facets
     this._drawPolygon(ctx, 6, prismRadius, 0);
     ctx.fillStyle = this.prismColor;
     ctx.fill();
@@ -182,7 +195,6 @@ export class Capstan {
     ctx.strokeStyle = '#e6fffb';
     ctx.stroke();
 
-    // Inner dioptric Fresnel ring
     ctx.beginPath();
     ctx.arc(0, 0, prismRadius * 0.56, 0, Math.PI * 2);
     ctx.fillStyle = '#fffbeb';

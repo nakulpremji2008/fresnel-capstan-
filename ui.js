@@ -1,6 +1,6 @@
 /**
- * HUD, Main Menu, 5-Level Selection & Progression, Instructions, and Settings UI controller
- * for G1167: Fresnel Capstan.
+ * HUD, Main Menu, 5-Level Selection & Progression, Pause, Instructions, and Settings
+ * UI controller for G1167: Fresnel Capstan.
  */
 
 const SETTINGS_STORAGE_KEY = 'g1167_fresnel_capstan_settings';
@@ -87,12 +87,29 @@ export class GameUI {
    * @param {import('./effects.js').SoundManager} [options.sound]
    * @param {Array<object>} [options.levels]
    * @param {(index: number) => void} [options.onSelectLevel]
+   * @param {() => void} [options.onPause]
+   * @param {() => void} [options.onResume]
+   * @param {() => void} [options.onRestart]
+   * @param {(screen: string) => void} [options.onNavigate]
    * @param {(settings: object) => void} [options.onSettingsChange]
    */
-  constructor({ sound = null, levels = [], onSelectLevel = null, onSettingsChange = null } = {}) {
+  constructor({
+    sound = null,
+    levels = [],
+    onSelectLevel = null,
+    onPause = null,
+    onResume = null,
+    onRestart = null,
+    onNavigate = null,
+    onSettingsChange = null
+  } = {}) {
     this.sound = sound;
     this.levels = levels;
     this.onSelectLevel = onSelectLevel;
+    this.onPause = onPause;
+    this.onResume = onResume;
+    this.onRestart = onRestart;
+    this.onNavigate = onNavigate;
     this.onSettingsChange = onSettingsChange;
 
     this.activeScreen = 'menu';
@@ -107,6 +124,8 @@ export class GameUI {
     this.overlayEl = document.getElementById('ui-overlay');
 
     this.hudCompleteBtn = document.getElementById('btn-hud-complete');
+    this.hudPauseBtn = document.getElementById('btn-hud-pause');
+    this.hudRestartBtn = document.getElementById('btn-hud-restart');
     this.hudLevelsBtn = document.getElementById('btn-hud-levels');
     this.hudMenuBtn = document.getElementById('btn-hud-menu');
     this.hudSoundBtn = document.getElementById('btn-hud-sound');
@@ -115,6 +134,7 @@ export class GameUI {
     this.screens = {
       menu: document.getElementById('screen-menu'),
       levels: document.getElementById('screen-levels'),
+      paused: document.getElementById('screen-pause'),
       complete: document.getElementById('screen-complete'),
       instructions: document.getElementById('screen-instructions'),
       settings: document.getElementById('screen-settings')
@@ -134,6 +154,12 @@ export class GameUI {
     this.progressSummaryEl = document.getElementById('levels-progress-summary');
     this.resetProgressBtn = document.getElementById('btn-reset-progress');
 
+    // Pause controls
+    this.pauseResumeBtn = document.getElementById('btn-pause-resume');
+    this.pauseRestartBtn = document.getElementById('btn-pause-restart');
+    this.pauseLevelsBtn = document.getElementById('btn-pause-levels');
+    this.pauseMenuBtn = document.getElementById('btn-pause-menu');
+
     // Level Complete controls
     this.completeTitleEl = document.getElementById('complete-title');
     this.completeSubtitleEl = document.getElementById('complete-subtitle');
@@ -151,7 +177,7 @@ export class GameUI {
   }
 
   /**
-   * Bind all menu, level progression, modal, HUD, and keyboard actions.
+   * Bind all menu, level progression, pause/restart, modal, and HUD actions.
    */
   init() {
     this._renderLevelCards();
@@ -223,12 +249,13 @@ export class GameUI {
       this.completeNextBtn.classList.toggle('is-hidden', !hasNext);
     }
 
+    this.onNavigate?.('complete');
     this.showScreen('complete', { silent: true });
   }
 
   /**
-   * Transition to a menu screen or enter active level view ('playing').
-   * @param {'menu'|'levels'|'complete'|'instructions'|'settings'|'playing'} screenName
+   * Transition UI overlay state without reloading the browser.
+   * @param {'menu'|'levels'|'paused'|'complete'|'instructions'|'settings'|'playing'} screenName
    * @param {{ silent?: boolean }} [options]
    */
   showScreen(screenName, { silent = false } = {}) {
@@ -250,12 +277,22 @@ export class GameUI {
     }
 
     const isPlaying = screenName === 'playing';
+    const isPaused = screenName === 'paused';
+    const inSession = isPlaying || isPaused;
+
     if (this.overlayEl) {
       this.overlayEl.classList.toggle('is-active', !isPlaying);
     }
-    this.hudCompleteBtn?.classList.toggle('is-hidden', !isPlaying);
-    this.hudMenuBtn?.classList.toggle('is-hidden', !isPlaying);
-    this.hudLevelsBtn?.classList.toggle('is-hidden', !isPlaying);
+
+    this.hudCompleteBtn?.classList.toggle('is-hidden', !inSession);
+    this.hudPauseBtn?.classList.toggle('is-hidden', !inSession);
+    this.hudRestartBtn?.classList.toggle('is-hidden', !inSession);
+    this.hudMenuBtn?.classList.toggle('is-hidden', !inSession);
+    this.hudLevelsBtn?.classList.toggle('is-hidden', !inSession);
+
+    if (this.hudPauseBtn) {
+      this.hudPauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
+    }
 
     if (screenName === 'menu') {
       this.setStatus({
@@ -267,6 +304,11 @@ export class GameUI {
       this.setStatus({
         status: 'Level Selection',
         hint: 'Select an unlocked or completed level to play or replay'
+      });
+    } else if (screenName === 'paused') {
+      this.setStatus({
+        status: 'Paused',
+        hint: 'Game paused — press P or Resume to continue, R to Restart'
       });
     } else if (screenName === 'complete') {
       this.setStatus({
@@ -299,23 +341,40 @@ export class GameUI {
     this._notifySettings();
   }
 
+  _navigateTo(screenName) {
+    this.onNavigate?.(screenName);
+    this.showScreen(screenName);
+  }
+
   _bindEvents() {
-    this.playBtn?.addEventListener('click', () => this.showScreen('levels'));
-    this.levelsBtn?.addEventListener('click', () => this.showScreen('levels'));
-    this.instructionsBtn?.addEventListener('click', () => this.showScreen('instructions'));
-    this.settingsBtn?.addEventListener('click', () => this.showScreen('settings'));
-    this.instructionsPlayBtn?.addEventListener('click', () => this.showScreen('levels'));
+    this.playBtn?.addEventListener('click', () => this._navigateTo('levels'));
+    this.levelsBtn?.addEventListener('click', () => this._navigateTo('levels'));
+    this.instructionsBtn?.addEventListener('click', () => this._navigateTo('instructions'));
+    this.settingsBtn?.addEventListener('click', () => this._navigateTo('settings'));
+    this.instructionsPlayBtn?.addEventListener('click', () => this._navigateTo('levels'));
 
     // Sound toggles
     this.menuSoundBtn?.addEventListener('click', () => this.toggleSound());
     this.hudSoundBtn?.addEventListener('click', () => this.toggleSound());
     this.settingSoundBtn?.addEventListener('click', () => this.toggleSound());
 
-    // HUD & Progression actions
+    // HUD gameplay controls
     this.hudCompleteBtn?.addEventListener('click', () => this.completeCurrentLevel());
-    this.hudMenuBtn?.addEventListener('click', () => this.showScreen('menu'));
-    this.hudLevelsBtn?.addEventListener('click', () => this.showScreen('levels'));
+    this.hudPauseBtn?.addEventListener('click', () => {
+      if (this.activeScreen === 'paused') this.onResume?.();
+      else this.onPause?.();
+    });
+    this.hudRestartBtn?.addEventListener('click', () => this.onRestart?.());
+    this.hudMenuBtn?.addEventListener('click', () => this._navigateTo('menu'));
+    this.hudLevelsBtn?.addEventListener('click', () => this._navigateTo('levels'));
 
+    // Pause screen controls
+    this.pauseResumeBtn?.addEventListener('click', () => this.onResume?.());
+    this.pauseRestartBtn?.addEventListener('click', () => this.onRestart?.());
+    this.pauseLevelsBtn?.addEventListener('click', () => this._navigateTo('levels'));
+    this.pauseMenuBtn?.addEventListener('click', () => this._navigateTo('menu'));
+
+    // Level complete controls
     this.completeNextBtn?.addEventListener('click', () => {
       const nextIndex = this.currentLevelIndex + 1;
       if (this.progress.isUnlocked(nextIndex)) {
@@ -325,9 +384,7 @@ export class GameUI {
     this.completeReplayBtn?.addEventListener('click', () => {
       this.launchLevel(this.currentLevelIndex);
     });
-    this.completeLevelsBtn?.addEventListener('click', () => {
-      this.showScreen('levels');
-    });
+    this.completeLevelsBtn?.addEventListener('click', () => this._navigateTo('levels'));
 
     this.resetProgressBtn?.addEventListener('click', () => {
       this.progress.reset();
@@ -345,7 +402,7 @@ export class GameUI {
     for (const btn of this.backButtons) {
       btn.addEventListener('click', () => {
         const target = btn.getAttribute('data-nav') || 'menu';
-        this.showScreen(target);
+        this._navigateTo(target);
       });
     }
 
@@ -370,14 +427,6 @@ export class GameUI {
     this.settingsResetBtn?.addEventListener('click', () => {
       this.settings = { ...DEFAULT_SETTINGS };
       this._commitSettingChange();
-    });
-
-    // Escape key returns to Main Menu from sub-screens or active view
-    window.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape') return;
-      if (this.activeScreen !== 'menu') {
-        this.showScreen('menu');
-      }
     });
   }
 
@@ -441,7 +490,7 @@ export class GameUI {
           void card.offsetWidth;
           card.classList.add('is-shaking');
           this.setStatus({
-            hint: `Level ${level.number} is locked — complete Level ${level.number - 1} first`
+            hint: `Level ${level.number} is locked \u2014 complete Level ${level.number - 1} first`
           });
           return;
         }

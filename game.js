@@ -1,4 +1,4 @@
-import { PhysicsWorld } from './physics.js';
+import { PhysicsWorld, RockObstacle, AnchorBuoy } from './physics.js';
 import { LEVELS, getLevel } from './levels.js';
 import { Controls } from './controls.js';
 import { GameUI } from './ui.js';
@@ -6,7 +6,22 @@ import { Capstan } from './capstan.js';
 import { Barge } from './barge.js';
 import { EffectsLayer, SoundManager } from './effects.js';
 
-class Game {
+/**
+ * Finite state machine constants for G1167: Fresnel Capstan.
+ */
+export const GAME_STATES = Object.freeze({
+  MENU: 'menu',
+  LEVEL_SELECT: 'levels',
+  INSTRUCTIONS: 'instructions',
+  SETTINGS: 'settings',
+  PLAYING: 'playing',
+  PAUSED: 'paused',
+  COMPLETED: 'complete'
+});
+
+const VALID_STATES = new Set(Object.values(GAME_STATES));
+
+export class Game {
   /**
    * @param {HTMLCanvasElement} canvas
    */
@@ -14,8 +29,14 @@ class Game {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
 
+    this.state = GAME_STATES.MENU;
+    this.currentLevelIndex = 0;
+    this.levelElapsed = 0;
+
     this.sound = new SoundManager();
-    this.controls = new Controls(canvas);
+    this.controls = new Controls(canvas, {
+      onKeyAction: (key) => this._handleKeyAction(key)
+    });
     this.physics = new PhysicsWorld();
     this.effects = new EffectsLayer();
     this.ui = new GameUI({
@@ -23,10 +44,19 @@ class Game {
       levels: LEVELS,
       onSelectLevel: (index) => {
         this.loadLevel(index);
+        this.setState(GAME_STATES.PLAYING, { syncUI: false });
         this.ui.setStatus({
           status: `Level ${this.level.number} Active`,
-          hint: `${this.level.name} — click Complete Level when finished, or Esc for Menu`
+          hint: `${this.level.name} — P to Pause, R to Restart, Esc for Menu`
         });
+      },
+      onPause: () => this.pause(),
+      onResume: () => this.resume(),
+      onRestart: () => this.restart(),
+      onNavigate: (target) => {
+        if (VALID_STATES.has(target)) {
+          this.setState(target, { syncUI: false });
+        }
       },
       onSettingsChange: (settings) => {
         this.effects.applySettings(settings);
@@ -44,27 +74,115 @@ class Game {
     this.level = null;
     this.capstans = [];
     this.barges = [];
+    this.rocks = [];
+    this.buoys = [];
+    this.entities = [];
     this.entityMap = new Map();
+    this.collisions = [];
+
+    this._onResize = () => this.handleResize();
+    this._onVisibilityChange = () => {
+      if (!document.hidden) {
+        this.lastTimestamp = performance.now();
+      }
+    };
   }
 
+  /**
+   * Initialize engine, UI, input listeners, and start the requestAnimationFrame loop.
+   */
   init() {
     this.loadLevel(0);
     this.ui.init();
     this.controls.attach();
     this.handleResize();
-    window.addEventListener('resize', () => this.handleResize());
+
+    window.addEventListener('resize', this._onResize);
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
 
     this.lastTimestamp = performance.now();
     this.rafId = requestAnimationFrame((ts) => this.loop(ts));
   }
 
   /**
-   * Load sector data and construct visual entities.
+   * Tear down animation loop and listeners cleanly.
+   */
+  destroy() {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.controls.detach();
+    window.removeEventListener('resize', this._onResize);
+    document.removeEventListener('visibilitychange', this._onVisibilityChange);
+  }
+
+  /**
+   * Transition engine state without reloading the browser.
+   * @param {string} nextState
+   * @param {{ syncUI?: boolean, silent?: boolean }} [options]
+   */
+  setState(nextState, { syncUI = true, silent = false } = {}) {
+    if (!VALID_STATES.has(nextState)) return;
+    this.state = nextState;
+    if (syncUI) {
+      this.ui.showScreen(nextState, { silent });
+    }
+  }
+
+  /**
+   * Pause active gameplay simulation while keeping the current frame visible.
+   */
+  pause() {
+    if (this.state !== GAME_STATES.PLAYING) return;
+    this.setState(GAME_STATES.PAUSED);
+  }
+
+  /**
+   * Resume gameplay simulation from a paused state.
+   */
+  resume() {
+    if (this.state !== GAME_STATES.PAUSED) return;
+    this.lastTimestamp = performance.now();
+    this.setState(GAME_STATES.PLAYING);
+    this.ui.setStatus({
+      status: `Level ${this.level.number} Active`,
+      hint: `${this.level.name} — P to Pause, R to Restart, Esc for Menu`
+    });
+  }
+
+  /**
+   * Toggle between Playing and Paused states.
+   */
+  togglePause() {
+    if (this.state === GAME_STATES.PLAYING) this.pause();
+    else if (this.state === GAME_STATES.PAUSED) this.resume();
+  }
+
+  /**
+   * Restart the current level in-place without reloading the browser.
+   */
+  restart() {
+    this.loadLevel(this.currentLevelIndex);
+    this.lastTimestamp = performance.now();
+    this.sound.playSelect();
+    this.setState(GAME_STATES.PLAYING);
+    this.ui.setStatus({
+      status: `Level ${this.level.number} Restarted`,
+      hint: `${this.level.name} — restarted cleanly`
+    });
+  }
+
+  /**
+   * Load level geometry and instantiate reusable GameObject entities.
    * @param {number} index
    */
   loadLevel(index = 0) {
+    this.currentLevelIndex = index;
     const template = getLevel(index);
     this.level = structuredClone(template);
+    this.levelElapsed = 0;
+    this.collisions = [];
     this.entityMap.clear();
 
     this.capstans = this.level.capstans.map((cfg) => {
@@ -79,6 +197,20 @@ class Game {
       return barge;
     });
 
+    this.rocks = (this.level.rocks ?? []).map((cfg, i) => {
+      const rock = new RockObstacle({ id: `rock-${i}`, ...cfg });
+      this.entityMap.set(rock.id, rock);
+      return rock;
+    });
+
+    this.buoys = (this.level.buoys ?? []).map((cfg) => {
+      const buoy = new AnchorBuoy(cfg);
+      this.entityMap.set(buoy.id, buoy);
+      return buoy;
+    });
+
+    this.entities = [...this.rocks, ...this.buoys, ...this.barges, ...this.capstans];
+
     this.ui.setStatus({
       level: `Level ${this.level.number ?? '1'}: ${this.level.name}`
     });
@@ -89,7 +221,9 @@ class Game {
   }
 
   handleResize() {
-    const rect = this.canvas.parentElement.getBoundingClientRect();
+    const parent = this.canvas.parentElement;
+    if (!parent) return;
+    const rect = parent.getBoundingClientRect();
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.width = Math.max(1, Math.floor(rect.width));
     this.height = Math.max(1, Math.floor(rect.height));
@@ -113,10 +247,12 @@ class Game {
   }
 
   /**
+   * Main requestAnimationFrame loop with clamped delta-time step.
    * @param {number} timestamp
    */
   loop(timestamp) {
-    const dt = Math.min((timestamp - this.lastTimestamp) / 1000, 0.05);
+    const rawDt = (timestamp - this.lastTimestamp) / 1000;
+    const dt = Math.max(0, Math.min(rawDt, 0.05));
     this.lastTimestamp = timestamp;
 
     this.update(dt);
@@ -126,24 +262,47 @@ class Game {
   }
 
   /**
+   * Delta-time update phase. Frozen when state is PAUSED.
    * @param {number} dt
    */
   update(dt) {
-    this.physics.step(dt, { level: this.level, capstans: this.capstans, barges: this.barges });
+    this.controls.updateWorldPointer(this.camera);
+
+    if (this.state === GAME_STATES.PAUSED) {
+      this.controls.consumeFrameEvents();
+      return;
+    }
+
+    if (this.state === GAME_STATES.PLAYING) {
+      this.levelElapsed += dt;
+      this._updatePointerHover();
+    } else {
+      for (const entity of this.entities) {
+        entity.hovered = false;
+      }
+    }
+
     this.effects.update(dt);
 
-    // Rotate coastal lighthouse Fresnel optic
+    // Rotate coastal lighthouse Fresnel optic via delta time
     const lh = this.level.lighthouse;
     lh.beamAngle = (lh.beamAngle + lh.beamSpeed * dt) % (Math.PI * 2);
 
-    for (const capstan of this.capstans) {
-      capstan.update(dt);
-    }
-    for (const barge of this.barges) {
-      barge.update(dt);
-    }
+    // Step physics kinematics, reusable GameObjects, and collision framework
+    this.collisions = this.physics.step(dt, {
+      level: this.level,
+      capstans: this.capstans,
+      barges: this.barges,
+      rocks: this.rocks,
+      buoys: this.buoys
+    });
+
+    this.controls.consumeFrameEvents();
   }
 
+  /**
+   * Render all coastal environment layers, reusable game objects, and effects.
+   */
   render() {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
@@ -167,13 +326,13 @@ class Game {
     this.effects.renderCurrents(ctx, this.level.currents);
 
     // 3. Coastal rocks & reefs
-    this.effects.renderRocks(ctx, this.level.rocks);
+    this.effects.renderRocks(ctx, this.rocks);
 
     // 4. Headland, breakwater, harbor & docks
     this.effects.renderHarborAndLand(ctx, this.level);
 
     // 5. Anchor buoys & heavy iron anchor chains
-    this.effects.renderAnchorBuoys(ctx, this.level.buoys);
+    this.effects.renderAnchorBuoys(ctx, this.buoys);
     this.effects.renderAnchorChains(ctx, this._resolveChainSegments());
 
     // 6. Heavy cargo barges
@@ -199,6 +358,40 @@ class Game {
     this._renderPointerMarker(ctx);
   }
 
+  _updatePointerHover() {
+    const { active, worldX, worldY } = this.controls.pointer;
+    for (const capstan of this.capstans) {
+      capstan.hovered = active && capstan.containsPoint(worldX, worldY);
+    }
+    for (const barge of this.barges) {
+      barge.hovered = active && barge.containsPoint(worldX, worldY);
+    }
+  }
+
+  _handleKeyAction(key) {
+    if (key === 'p') {
+      if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
+        this.togglePause();
+      }
+      return;
+    }
+
+    if (key === 'r') {
+      if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
+        this.restart();
+      }
+      return;
+    }
+
+    if (key === 'escape') {
+      if (this.state === GAME_STATES.PLAYING) {
+        this.pause();
+      } else if (this.state !== GAME_STATES.MENU) {
+        this.setState(GAME_STATES.MENU);
+      }
+    }
+  }
+
   /**
    * Resolve chain endpoint coordinates from live entities and buoys.
    * @returns {Array<{ p1: {x:number,y:number}, p2: {x:number,y:number}, sag: number, tension: number }>}
@@ -221,15 +414,12 @@ class Game {
   _resolveEndpoint(ref) {
     if (!ref) return null;
     if (ref.type === 'point') return { x: ref.x, y: ref.y };
-    if (ref.type === 'buoy') {
-      const buoy = this.level.buoys.find((b) => b.id === ref.id);
-      return buoy ? { x: buoy.x, y: buoy.y } : null;
-    }
-
     const entity = this.entityMap.get(ref.id);
     if (!entity) return null;
 
-    if (ref.type === 'capstan') return { x: entity.x, y: entity.y };
+    if (ref.type === 'buoy' || ref.type === 'capstan') {
+      return { x: entity.x, y: entity.y };
+    }
     if (ref.type === 'bargeBow') return entity.getBowPoint();
     if (ref.type === 'bargeStern') return entity.getSternPoint();
     return null;
@@ -252,9 +442,11 @@ class Game {
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
-  const canvas = document.getElementById('game-canvas');
-  if (!canvas) return;
-  const game = new Game(canvas);
-  game.init();
-});
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  window.addEventListener('DOMContentLoaded', () => {
+    const canvas = document.getElementById('game-canvas');
+    if (!canvas) return;
+    const game = new Game(canvas);
+    game.init();
+  });
+}

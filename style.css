@@ -636,7 +636,8 @@ body {
   color: #64748b;
 }
 
-.complete-card {
+.complete-card,
+.pause-card {
   max-width: 420px;
 }
 
