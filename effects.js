@@ -422,6 +422,62 @@ export class EffectsLayer {
   }
 
   /**
+   * Render pulsing world-space highlight ring around a tutorial target entity or berth.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ x: number, y: number, radius: number, label?: string } | null} target
+   */
+  renderTutorialHighlight(ctx, target) {
+    if (!target) return;
+    const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 4.2);
+    const r = (target.radius ?? 36) + 8 + pulse * 8;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(253, 224, 71, ${(0.55 + 0.35 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([8, 5]);
+    ctx.lineDashOffset = -this.elapsed * 24;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (target.label) {
+      ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(target.label, target.x, target.y - r - 8);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Render a crisp circular hold-progress arc over the berth when securing a barge.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ x: number, y: number, width: number, height: number }} berth
+   * @param {number} ratio 0..1
+   */
+  renderBerthHoldProgress(ctx, berth, ratio) {
+    if (!berth || ratio <= 0.01) return;
+    const cx = berth.x + berth.width * 0.5;
+    const cy = berth.y + berth.height * 0.5;
+    const r = 30;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * Math.min(1, ratio));
+    ctx.strokeStyle = '#5eead4';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#99f6e4';
+    ctx.fillText(`SECURING ${Math.round(ratio * 100)}%`, cx, cy + r + 14);
+    ctx.restore();
+  }
+
+  /**
    * Render coastal rocks, shallow reefs, and animated seafoam rings.
    * @param {CanvasRenderingContext2D} ctx
    * @param {Array<object>} rocks

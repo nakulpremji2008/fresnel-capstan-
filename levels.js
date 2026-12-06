@@ -9,7 +9,8 @@ export const LEVELS = [
     number: 1,
     name: 'Basic Capstan Training',
     difficulty: 'Easy',
-    description: 'Master single-capstan winching and guide a cargo barge into calm harbor berth.',
+    description: 'Engage the ratchet, link the anchor chain, and haul a heavy barge against shifting currents.',
+    tutorialEnabled: true,
     worldSize: { width: 1200, height: 720 },
     weather: { waveAmp: 1.0, fogAlpha: 0 },
     fog: {
@@ -69,22 +70,22 @@ export const LEVELS = [
     harbor: {
       quayWall: { x: 1012, y: 215, width: 52, height: 340 },
       docks: [
-        { x: 838, y: 255, width: 184, height: 36, orientation: 'horizontal' },
-        { x: 822, y: 465, width: 204, height: 40, orientation: 'horizontal' }
+        { x: 805, y: 255, width: 215, height: 36, orientation: 'horizontal' },
+        { x: 805, y: 465, width: 215, height: 40, orientation: 'horizontal' }
       ],
-      berthZone: { x: 825, y: 315, width: 176, height: 124, label: 'BERTH 01' },
+      berthZone: { x: 805, y: 315, width: 165, height: 124, label: 'BERTH 01' },
       bollards: [
-        { x: 856, y: 273 },
-        { x: 942, y: 273 },
-        { x: 842, y: 485 },
-        { x: 938, y: 485 },
+        { x: 825, y: 273 },
+        { x: 930, y: 273 },
+        { x: 825, y: 485 },
+        { x: 930, y: 485 },
         { x: 1018, y: 375 }
       ],
       lanterns: [
-        { x: 848, y: 260 },
-        { x: 992, y: 260 },
-        { x: 834, y: 500 },
-        { x: 992, y: 500 }
+        { x: 822, y: 260 },
+        { x: 988, y: 260 },
+        { x: 822, y: 500 },
+        { x: 988, y: 500 }
       ]
     },
 
@@ -92,14 +93,16 @@ export const LEVELS = [
       {
         id: 'capstan-train',
         label: 'Node A1',
-        x: 525,
-        y: 355,
-        radius: 30,
-        angle: -0.25,
+        x: 1004,
+        y: 377,
+        radius: 26,
+        angle: Math.PI,
         spinSpeed: 0,
         nodeMode: 'two-node',
         attachmentCount: 2,
         ratchetDirection: 1,
+        ratchetEngaged: false,
+        pullPower: 1.15,
         chainMode: 'haul',
         beamSpread: 0.16,
         beamRange: 340,
@@ -108,14 +111,15 @@ export const LEVELS = [
       {
         id: 'capstan-relay',
         label: 'Node A2',
-        x: 375,
-        y: 472,
+        x: 590,
+        y: 515,
         radius: 26,
         angle: -0.55,
         spinSpeed: 0,
         nodeMode: 'two-node',
         attachmentCount: 2,
         ratchetDirection: 1,
+        ratchetEngaged: true,
         chainMode: 'haul',
         beamSpread: 0.15,
         beamRange: 270,
@@ -127,56 +131,56 @@ export const LEVELS = [
       {
         id: 'barge-cadet',
         name: 'MV HARBORLIGHT',
-        x: 685,
-        y: 345,
-        angle: -0.1,
+        x: 565,
+        y: 377,
+        angle: 0,
         length: 118,
         width: 50,
+        mass: 2.0,
         hullColor: '#254a63',
         trimColor: '#d97706',
         cargoStyle: 'crates'
       }
     ],
 
-    buoys: [{ id: 'buoy-train', x: 765, y: 175, radius: 13 }],
+    buoys: [{ id: 'buoy-train', x: 755, y: 595, radius: 13 }],
 
     chains: [
       {
-        from: { type: 'capstan', id: 'capstan-train', slot: 0 },
-        to: { type: 'bargeStern', id: 'barge-cadet' },
-        sag: 16
-      },
-      {
         from: { type: 'capstan', id: 'capstan-relay', slot: 0 },
-        to: { type: 'capstan', id: 'capstan-train', slot: 1 },
-        sag: 20
+        to: { type: 'buoy', id: 'buoy-train' },
+        sag: 18
       },
       {
-        from: { type: 'bargeBow', id: 'barge-cadet' },
-        to: { type: 'point', x: 856, y: 273 },
-        sag: 22
+        from: { type: 'capstan', id: 'capstan-relay', slot: 1 },
+        to: { type: 'capstan', id: 'capstan-train', slot: 1 },
+        sag: 24
       }
     ],
 
-    currentSummary: 'Steady Tide',
+    currentSummary: 'Shifting Tide',
     currents: [
       {
-        id: 'current-basin-steady',
-        label: 'STEADY 1.5 KT',
-        pattern: 'steady',
+        id: 'current-basin-shifting',
+        label: 'SHIFTING TIDE 1.8 KT',
+        pattern: 'shifting',
+        frequency: 0.6,
+        shiftAmp: 10,
         points: [
-          { x: 425, y: 315 },
-          { x: 585, y: 340 },
-          { x: 740, y: 355 },
-          { x: 905, y: 365 }
+          { x: 880, y: 377 },
+          { x: 745, y: 377 },
+          { x: 615, y: 377 },
+          { x: 520, y: 377 }
         ],
-        width: 108,
-        speed: 22
+        width: 120,
+        speed: 24
       },
       {
         id: 'current-calm',
         label: 'OUTER DRIFT',
-        pattern: 'steady',
+        pattern: 'shifting',
+        frequency: 0.5,
+        shiftAmp: 8,
         points: [
           { x: 350, y: 155 },
           { x: 560, y: 185 },
@@ -184,7 +188,7 @@ export const LEVELS = [
           { x: 945, y: 140 }
         ],
         width: 68,
-        speed: 32
+        speed: 30
       }
     ],
 

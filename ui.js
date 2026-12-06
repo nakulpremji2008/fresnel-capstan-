@@ -153,6 +153,13 @@ export class GameUI {
     this.capstanDetachBtn = document.getElementById('btn-capstan-detach');
     this.capstanNextBtn = document.getElementById('btn-capstan-next');
 
+    // Tutorial Banner elements
+    this.tutorialBannerEl = document.getElementById('tutorial-banner');
+    this.tutorialStepEl = document.getElementById('tutorial-step');
+    this.tutorialTitleEl = document.getElementById('tutorial-title');
+    this.tutorialTextEl = document.getElementById('tutorial-text');
+    this.tutorialSkipBtn = document.getElementById('btn-tutorial-skip');
+
     // Screen elements
     this.screens = {
       menu: document.getElementById('screen-menu'),
@@ -315,6 +322,9 @@ export class GameUI {
     this.hudMenuBtn?.classList.toggle('is-hidden', !inSession);
     this.hudLevelsBtn?.classList.toggle('is-hidden', !inSession);
     this.capstanDockEl?.classList.toggle('is-hidden', !isPlaying);
+    if (!isPlaying) {
+      this.tutorialBannerEl?.classList.add('is-hidden');
+    }
 
     if (this.hudPauseBtn) {
       this.hudPauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
@@ -351,6 +361,29 @@ export class GameUI {
         status: 'Settings',
         hint: 'Calibrate audio, ocean guides, and Fresnel beam intensity'
       });
+    }
+  }
+
+  /**
+   * Update the Level 1 interactive tutorial banner.
+   * @param {{ active: boolean, stepNumber?: number, totalSteps?: number, title?: string, text?: string } | null} info
+   */
+  updateTutorialBanner(info) {
+    if (!this.tutorialBannerEl) return;
+    if (!info || !info.active || this.activeScreen !== 'playing') {
+      this.tutorialBannerEl.classList.add('is-hidden');
+      return;
+    }
+
+    this.tutorialBannerEl.classList.remove('is-hidden');
+    if (this.tutorialStepEl) {
+      this.tutorialStepEl.textContent = `STEP ${info.stepNumber} / ${info.totalSteps}`;
+    }
+    if (this.tutorialTitleEl) {
+      this.tutorialTitleEl.textContent = info.title ?? '';
+    }
+    if (this.tutorialTextEl) {
+      this.tutorialTextEl.textContent = info.text ?? '';
     }
   }
 
@@ -550,6 +583,7 @@ export class GameUI {
     bindDockClick(this.capstanConnectBtn, 'toggle-connect');
     bindDockClick(this.capstanDetachBtn, 'detach-chain');
     bindDockClick(this.capstanNextBtn, 'next-node');
+    bindDockClick(this.tutorialSkipBtn, 'dismiss-tutorial');
   }
 
   /**

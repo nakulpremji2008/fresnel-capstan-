@@ -5,6 +5,7 @@ import {
   AnchorChain,
   resolveChainEndpoint,
   computeTargetVisibility,
+  pointInRect,
   normalizeAngle
 } from './physics.js';
 import { LEVELS, getLevel } from './levels.js';
@@ -94,6 +95,15 @@ export class Game {
     // Capstan selection, chain-link mode & drag interaction state
     this.selectedCapstan = null;
     this.connectMode = false;
+    this.berthHoldTimer = 0;
+    this.berthHoldDuration = 1.5;
+    this.levelCompleted = false;
+    this.tutorial = {
+      active: false,
+      dismissed: false,
+      step: 1,
+      rotatedAmount: 0
+    };
     this.dragState = {
       capstan: null,
       mode: null, // 'rotate' | 'move'
@@ -158,6 +168,9 @@ export class Game {
     }
     if (nextState === GAME_STATES.PLAYING) {
       this._syncCapstanDock();
+      this._syncTutorialUI();
+    } else {
+      this.ui.updateTutorialBanner(null);
     }
   }
 
@@ -216,6 +229,8 @@ export class Game {
     const template = getLevel(index);
     this.level = structuredClone(template);
     this.levelElapsed = 0;
+    this.berthHoldTimer = 0;
+    this.levelCompleted = false;
     this.collisions = [];
     this.connectMode = false;
     this.entityMap.clear();
@@ -249,8 +264,22 @@ export class Game {
     this.chains = this.physics.initializeChains(this.level.chains, this.entityMap);
     this.effects._currentOffsets?.clear();
 
-    // Select first capstan node by default
-    this.selectCapstan(this.capstans[0] ?? null);
+    // Configure interactive tutorial when enabled (Level 1)
+    const hasTutorial = Boolean(this.level.tutorialEnabled);
+    this.tutorial = {
+      active: hasTutorial,
+      dismissed: false,
+      step: 1,
+      rotatedAmount: 0
+    };
+
+    // Start Level 1 tutorial with Node A2 selected so Step 1 teaches selecting Node A1
+    const initialCapstan =
+      hasTutorial && this.capstans.length > 1
+        ? this.capstans[1]
+        : this.capstans[0] ?? null;
+    this.selectCapstan(initialCapstan);
+    this._syncTutorialUI();
 
     this.ui.setStatus({
       level: `Level ${this.level.number ?? '1'}: ${this.level.name}`,
@@ -345,6 +374,14 @@ export class Game {
     if (this.state !== GAME_STATES.PLAYING) return;
     const capstan = this.selectedCapstan ?? this.capstans[0] ?? null;
     if (!capstan) return;
+
+    if (action === 'dismiss-tutorial') {
+      this.tutorial.dismissed = true;
+      this.tutorial.active = false;
+      this._syncTutorialUI();
+      this.sound.playClick();
+      return;
+    }
 
     if (action === 'next-node' && this.capstans.length > 0) {
       const idx = this.capstans.indexOf(capstan);
@@ -485,6 +522,8 @@ export class Game {
 
     if (this.state === GAME_STATES.PLAYING) {
       this._syncCapstanDock();
+      this._updateTutorial();
+      this._checkBerthWinCondition(dt);
       const berth = this.level.harbor?.berthZone;
       if (berth && this.level.fog?.enabled) {
         const vis = computeTargetVisibility(
@@ -536,8 +575,15 @@ export class Game {
     // 4. Headland, breakwater, harbor & docks
     this.effects.renderHarborAndLand(ctx, this.level);
 
-    // 5. Dynamic target indicators (dimmed when obscured by sea fog)
+    // 5. Dynamic target indicators & berth docking progress
     this.effects.renderTargetIndicators(ctx, this.level, this.capstans);
+    if (this.berthHoldTimer > 0 && this.level.harbor?.berthZone) {
+      this.effects.renderBerthHoldProgress(
+        ctx,
+        this.level.harbor.berthZone,
+        this.berthHoldTimer / this.berthHoldDuration
+      );
+    }
 
     // 6. Anchor buoys & simulated multi-segment anchor chains
     this.effects.renderAnchorBuoys(ctx, this.buoys);
@@ -554,6 +600,11 @@ export class Game {
     // 8. Beacon-prism capstans
     for (const capstan of this.capstans) {
       capstan.render(ctx);
+    }
+
+    // 8b. Interactive tutorial spotlight ring
+    if (this.state === GAME_STATES.PLAYING && this.tutorial.active && !this.tutorial.dismissed) {
+      this.effects.renderTutorialHighlight(ctx, this._getTutorialHighlight());
     }
 
     // 9. Animated sea-fog bands & visibility reduction (inactive on Level 1)
@@ -591,6 +642,10 @@ export class Game {
 
     if (res.ticked) {
       this.sound.playRatchetClick();
+    }
+
+    if (this.tutorial.active && capstan.id === (this.capstans[0]?.id ?? '')) {
+      this.tutorial.rotatedAmount += Math.abs(res.appliedDelta);
     }
 
     if (res.chainDelta !== 0) {
@@ -836,6 +891,152 @@ export class Game {
     this.dragState.capstan = null;
     this.dragState.mode = null;
     this.dragState.moved = false;
+  }
+
+  /**
+   * Check whether all barges remain steadily inside the target berth zone to win the level.
+   * @param {number} dt
+   */
+  _checkBerthWinCondition(dt) {
+    if (this.levelCompleted || this.barges.length === 0) return;
+    const berth = this.level.harbor?.berthZone;
+    if (!berth) return;
+
+    const allInside = this.barges.every((b) => pointInRect(b, berth));
+    if (allInside) {
+      this.berthHoldTimer += dt;
+      if (this.berthHoldTimer >= this.berthHoldDuration) {
+        this.levelCompleted = true;
+        this.berthHoldTimer = this.berthHoldDuration;
+        this.ui.completeCurrentLevel();
+      }
+    } else if (this.berthHoldTimer > 0) {
+      this.berthHoldTimer = Math.max(0, this.berthHoldTimer - dt * 0.6);
+    }
+  }
+
+  /**
+   * Advance the 7-step interactive Level 1 tutorial as the player completes each action.
+   */
+  _updateTutorial() {
+    if (!this.tutorial.active || this.tutorial.dismissed) return;
+
+    const primary = this.capstans[0];
+    const barge = this.barges[0];
+    if (!primary || !barge) return;
+
+    const bargeChain = this.chains.find(
+      (c) =>
+        (c.from?.id === barge.id || c.to?.id === barge.id) &&
+        (c.from?.type === 'capstan' || c.to?.type === 'capstan')
+    );
+
+    const prevStep = this.tutorial.step;
+    let guard = 0;
+    while (guard++ < 7) {
+      const s = this.tutorial.step;
+      if (s === 1 && this.selectedCapstan?.id === primary.id) {
+        this.tutorial.step = 2;
+      } else if (s === 2 && primary.ratchetEngaged) {
+        this.tutorial.step = 3;
+      } else if (s === 3 && this.tutorial.rotatedAmount >= 0.25) {
+        this.tutorial.step = 4;
+      } else if (s === 4 && Boolean(bargeChain)) {
+        this.tutorial.step = 5;
+      } else if (s === 5 && bargeChain && bargeChain.tension >= 0.12) {
+        this.tutorial.step = 6;
+      } else if (s === 6 && barge.x >= 725) {
+        this.tutorial.step = 7;
+      } else {
+        break;
+      }
+    }
+
+    if (this.tutorial.step !== prevStep) {
+      this._syncTutorialUI();
+    }
+  }
+
+  _syncTutorialUI() {
+    if (!this.tutorial.active || this.tutorial.dismissed) {
+      this.ui.updateTutorialBanner(null);
+      return;
+    }
+
+    const steps = {
+      1: {
+        title: 'Inspect the Capstan',
+        text: 'Click or tap Node A1 at the harbor dock (or press Next Node) to select the main winch.'
+      },
+      2: {
+        title: 'Engage the Ratchet',
+        text: 'Press Spacebar (or tap Ratchet: ON) to lock the ratchet pawl against back-slip.'
+      },
+      3: {
+        title: 'Rotate the Capstan',
+        text: 'Turn Node A1 clockwise with Right Arrow, dragging its outer ring, or holding ↻ CW.'
+      },
+      4: {
+        title: 'Connect the Anchor Chain',
+        text: 'Tap "Link Chain" then click MV HARBORLIGHT to attach Node A1 to the cargo barge.'
+      },
+      5: {
+        title: 'Generate Chain Tension',
+        text: 'Rotate Node A1 clockwise (Haul) until the slack anchor chain pulls taut.'
+      },
+      6: {
+        title: 'Haul Against the Current',
+        text: 'Keep hauling (use W/S or +/- Force if needed) to pull MV HARBORLIGHT East into BERTH 01!'
+      },
+      7: {
+        title: 'Secure the Target Dock',
+        text: 'Bring MV HARBORLIGHT inside BERTH 01 and hold steady for 1.5s to complete Level 1.'
+      }
+    };
+
+    const meta = steps[this.tutorial.step] ?? steps[7];
+    this.ui.updateTutorialBanner({
+      active: true,
+      stepNumber: this.tutorial.step,
+      totalSteps: 7,
+      title: meta.title,
+      text: meta.text
+    });
+  }
+
+  _getTutorialHighlight() {
+    const s = this.tutorial.step;
+    const primary = this.capstans[0];
+    const barge = this.barges[0];
+    const berth = this.level.harbor?.berthZone;
+
+    if (s <= 3 || s === 5) {
+      if (!primary) return null;
+      const labels = {
+        1: 'CLICK NODE A1',
+        2: 'PRESS SPACE / RATCHET',
+        3: 'ROTATE CW',
+        5: 'HAUL TAUT'
+      };
+      return { x: primary.x, y: primary.y, radius: primary.radius * 1.6, label: labels[s] };
+    }
+    if (s === 4 && barge) {
+      return {
+        x: barge.x,
+        y: barge.y,
+        radius: barge.length * 0.55,
+        label: this.connectMode ? 'CLICK BARGE TO LINK' : 'TAP LINK CHAIN → BARGE'
+      };
+    }
+    if ((s === 6 || s === 7) && berth) {
+      return {
+        x: berth.x + berth.width * 0.5,
+        y: berth.y + berth.height * 0.5,
+        radius: 56,
+        label: 'TARGET: BERTH 01'
+      };
+    }
+    return null;
   }
 
   _syncCapstanDock() {

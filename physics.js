@@ -605,9 +605,13 @@ export function evaluateCurrentState(current, elapsed = 0) {
 
   let factor = 1;
   let reversing = false;
+  let lateralShift = 0;
 
   if (pattern === 'pulsing') {
     factor = 0.82 + 0.34 * Math.sin(elapsed * freq + phase);
+  } else if (pattern === 'shifting') {
+    factor = 0.8 + 0.25 * Math.sin(elapsed * freq + phase);
+    lateralShift = (current.shiftAmp ?? 12) * Math.sin(elapsed * (freq * 0.75) + phase);
   } else if (pattern === 'alternating') {
     const wave = Math.cos(elapsed * freq + phase);
     // Smooth cosine reversal with soft plateau
@@ -623,7 +627,7 @@ export function evaluateCurrentState(current, elapsed = 0) {
   const directionSign = signedSpeed >= 0 ? 1 : -1;
   const intensity = Math.min(1.4, absSpeed / Math.max(1, Math.abs(baseSpeed)));
 
-  return { signedSpeed, absSpeed, directionSign, intensity, reversing, pattern };
+  return { signedSpeed, absSpeed, directionSign, lateralShift, intensity, reversing, pattern };
 }
 
 /**
@@ -673,8 +677,11 @@ export function sampleOceanCurrentAt(x, y, currents = [], elapsed = 0) {
       const falloff = ratio * ratio;
       const evalState = evaluateCurrentState(current, elapsed);
       const flowSpeed = evalState.signedSpeed * falloff;
-      vx += bestDirX * flowSpeed;
-      vy += bestDirY * flowSpeed;
+      const shiftSpeed = evalState.lateralShift * falloff;
+      const perpX = -bestDirY;
+      const perpY = bestDirX;
+      vx += bestDirX * flowSpeed + perpX * shiftSpeed;
+      vy += bestDirY * flowSpeed + perpY * shiftSpeed;
       maxStrength = Math.max(maxStrength, falloff * evalState.intensity);
     }
   }
