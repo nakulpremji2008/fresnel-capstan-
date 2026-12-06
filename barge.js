@@ -1,48 +1,276 @@
 /**
- * Barge entity module for G1167: Fresnel Capstan.
- * Represents navigable vessels moored or pulled by capstan cables.
+ * Heavy Cargo Barge entity module for G1167: Fresnel Capstan.
+ * Renders armored industrial harbor barges with cargo holds, wheelhouse,
+ * navigation lights, mooring cleats, and subtle water bobbing/wake ripples.
  */
 
 export class Barge {
   /**
    * @param {object} config
+   * @param {string} [config.id]
+   * @param {string} [config.name]
    * @param {number} config.x
    * @param {number} config.y
+   * @param {number} [config.angle=0]
+   * @param {number} [config.length=118]
+   * @param {number} [config.width=50]
+   * @param {string} [config.hullColor='#254a63']
+   * @param {string} [config.trimColor='#d97706']
+   * @param {'crates'|'containers'} [config.cargoStyle='crates']
    */
-  constructor({ x = 0, y = 0 } = {}) {
+  constructor({
+    id = 'barge',
+    name = 'BARGE',
+    x = 0,
+    y = 0,
+    angle = 0,
+    length = 118,
+    width = 50,
+    hullColor = '#254a63',
+    trimColor = '#d97706',
+    cargoStyle = 'crates'
+  } = {}) {
+    this.id = id;
+    this.name = name;
     this.x = x;
     this.y = y;
-    this.vx = 0;
-    this.vy = 0;
-    this.angle = 0;
+    this.baseY = y;
+    this.angle = angle;
+    this.baseAngle = angle;
+    this.length = length;
+    this.width = width;
+    this.hullColor = hullColor;
+    this.trimColor = trimColor;
+    this.cargoStyle = cargoStyle;
+    this.elapsed = Math.random() * Math.PI * 2;
   }
 
   /**
-   * Update barge state.
+   * Update subtle idle harbor heave and roll.
    * @param {number} dt
    */
   update(dt) {
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
+    this.elapsed += dt;
+    this.y = this.baseY + Math.sin(this.elapsed * 1.4) * 1.8;
+    this.angle = this.baseAngle + Math.sin(this.elapsed * 0.95) * 0.018;
   }
 
   /**
-   * Render barge silhouette on canvas.
+   * World-space bow mooring cleat position.
+   * @returns {{ x: number, y: number }}
+   */
+  getBowPoint() {
+    const offset = this.length * 0.44;
+    return {
+      x: this.x + Math.cos(this.angle) * offset,
+      y: this.y + Math.sin(this.angle) * offset
+    };
+  }
+
+  /**
+   * World-space stern mooring cleat position.
+   * @returns {{ x: number, y: number }}
+   */
+  getSternPoint() {
+    const offset = -this.length * 0.44;
+    return {
+      x: this.x + Math.cos(this.angle) * offset,
+      y: this.y + Math.sin(this.angle) * offset
+    };
+  }
+
+  /**
+   * Render heavy cargo barge hull, deck cargo, wheelhouse, and nav lights.
    * @param {CanvasRenderingContext2D} ctx
    */
   render(ctx) {
+    const halfL = this.length * 0.5;
+    const halfW = this.width * 0.5;
+
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
 
-    ctx.beginPath();
-    ctx.roundRect(-28, -14, 56, 28, 8);
-    ctx.fillStyle = '#1e425e';
-    ctx.fill();
+    // Animated waterline ripple halo around hull
+    const rippleExpand = 5 + Math.sin(this.elapsed * 2.1) * 1.5;
+    this._traceHullPath(ctx, halfL + rippleExpand, halfW + rippleExpand);
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.16)';
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#7cc6e2';
     ctx.stroke();
 
+    // Underwater hull shadow
+    ctx.save();
+    ctx.translate(4, 7);
+    this._traceHullPath(ctx, halfL, halfW);
+    ctx.fillStyle = 'rgba(2, 10, 18, 0.52)';
+    ctx.fill();
+    ctx.restore();
+
+    // Main armored steel hull
+    this._traceHullPath(ctx, halfL, halfW);
+    ctx.fillStyle = this.hullColor;
+    ctx.fill();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = '#9ecae0';
+    ctx.stroke();
+
+    // Gunwale inner deck recess
+    this._traceHullPath(ctx, halfL - 5, halfW - 5);
+    ctx.fillStyle = '#183244';
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(158, 202, 224, 0.35)';
+    ctx.stroke();
+
+    // Bow rubber bumper fenders
+    ctx.fillStyle = '#101820';
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1;
+    for (const fy of [-halfW * 0.42, halfW * 0.42]) {
+      ctx.beginPath();
+      ctx.roundRect(halfL - 6, fy - 4, 8, 8, 3);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Cargo bay details
+    this._renderCargo(ctx, halfL, halfW);
+
+    // Stern wheelhouse / bridge cabin
+    const cabinX = -halfL + 10;
+    const cabinW = 22;
+    const cabinH = halfW * 1.15;
+    ctx.fillStyle = '#d6e3eb';
+    ctx.strokeStyle = '#476275';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(cabinX, -cabinH * 0.5, cabinW, cabinH, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Cabin roof & warm lit bridge windows
+    ctx.fillStyle = '#334e61';
+    ctx.beginPath();
+    ctx.roundRect(cabinX + 4, -cabinH * 0.36, cabinW - 8, cabinH * 0.72, 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fde68a';
+    ctx.fillRect(cabinX + cabinW - 5, -cabinH * 0.3, 3, cabinH * 0.6);
+
+    // Port (red) and Starboard (green) navigation lights
+    this._renderNavLight(ctx, 2, -halfW + 3, '#ef4444');
+    this._renderNavLight(ctx, 2, halfW - 3, '#22c55e');
+
+    // Bow & stern mooring bollards
+    for (const bx of [-halfL * 0.88, halfL * 0.88]) {
+      ctx.beginPath();
+      ctx.arc(bx, 0, 3.6, 0, Math.PI * 2);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fill();
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} halfL
+   * @param {number} halfW
+   */
+  _traceHullPath(ctx, halfL, halfW) {
+    const bowTip = halfL;
+    const bowShoulder = halfL * 0.62;
+    const stern = -halfL;
+
+    ctx.beginPath();
+    ctx.moveTo(stern + 8, -halfW);
+    ctx.lineTo(bowShoulder, -halfW);
+    ctx.quadraticCurveTo(bowTip, -halfW * 0.75, bowTip, 0);
+    ctx.quadraticCurveTo(bowTip, halfW * 0.75, bowShoulder, halfW);
+    ctx.lineTo(stern + 8, halfW);
+    ctx.quadraticCurveTo(stern, halfW, stern, halfW - 8);
+    ctx.lineTo(stern, -halfW + 8);
+    ctx.quadraticCurveTo(stern, -halfW, stern + 8, -halfW);
+    ctx.closePath();
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} halfL
+   * @param {number} halfW
+   */
+  _renderCargo(ctx, halfL, halfW) {
+    if (this.cargoStyle === 'containers') {
+      const boxes = [
+        { x: -16, y: -halfW * 0.62, w: 38, h: halfW * 0.56, color: this.trimColor },
+        { x: -16, y: halfW * 0.06, w: 38, h: halfW * 0.56, color: '#475569' },
+        { x: 25, y: -halfW * 0.45, w: 22, h: halfW * 0.9, color: '#b45309' }
+      ];
+      for (const b of boxes) {
+        ctx.fillStyle = b.color;
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.7)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(b.x, b.y, b.w, b.h, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Container ribbing lines
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+        ctx.lineWidth = 1;
+        for (let rx = b.x + 6; rx < b.x + b.w - 3; rx += 6) {
+          ctx.beginPath();
+          ctx.moveTo(rx, b.y + 2);
+          ctx.lineTo(rx, b.y + b.h - 2);
+          ctx.stroke();
+        }
+      }
+      return;
+    }
+
+    // Timber & ballast crates style
+    const crates = [
+      { x: -16, y: -15, w: 28, h: 14, color: '#9a6b3e' },
+      { x: -16, y: 2, w: 28, h: 13, color: '#7c532e' },
+      { x: 15, y: -14, w: 24, h: 28, color: this.trimColor }
+    ];
+    for (const c of crates) {
+      ctx.fillStyle = c.color;
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(c.x, c.y, c.w, c.h, 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 245, 220, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(c.x + 2, c.y + 2);
+      ctx.lineTo(c.x + c.w - 2, c.y + c.h - 2);
+      ctx.stroke();
+    }
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} x
+   * @param {number} y
+   * @param {string} color
+   */
+  _renderNavLight(ctx, x, y, color) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = color === '#ef4444' ? 'rgba(239, 68, 68, 0.25)' : 'rgba(34, 197, 94, 0.25)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
     ctx.restore();
   }
 }

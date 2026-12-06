@@ -1,47 +1,942 @@
 /**
- * Visual effects module for G1167: Fresnel Capstan.
- * Handles Fresnel beam sweep, water ripples, and atmospheric lighting.
+ * Visual environment & atmospheric effects module for G1167: Fresnel Capstan.
+ * Renders the animated coastal ocean, currents, rocks, harbor & docks,
+ * coastal lighthouse, anchor chains, and volumetric Fresnel lighting.
  */
 
 export class EffectsLayer {
   constructor() {
     this.elapsed = 0;
+    this._rockCache = new Map();
+    this._mistParticles = this._createMistParticles(34);
   }
 
   /**
-   * Advance effect timers.
+   * Advance animation timers and atmospheric mist drift.
    * @param {number} dt
    */
   update(dt) {
     this.elapsed += dt;
+    for (const p of this._mistParticles) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.x > 1280) p.x = -80;
+      if (p.y > 780) p.y = -60;
+      if (p.y < -60) p.y = 780;
+    }
   }
 
   /**
-   * Render a subtle Fresnel beam sweep from a focal origin.
+   * Render large animated ocean background covering the full visible viewport bounds.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ left: number, top: number, right: number, bottom: number }} bounds
+   * @param {object} level
+   */
+  renderOcean(ctx, bounds, level) {
+    const { left, top, right, bottom } = bounds;
+    const width = right - left;
+    const height = bottom - top;
+
+    // Deep coastal ocean base gradient
+    const seaGrad = ctx.createRadialGradient(
+      level.worldSize.width * 0.56,
+      level.worldSize.height * 0.48,
+      60,
+      level.worldSize.width * 0.5,
+      level.worldSize.height * 0.5,
+      Math.max(width, height) * 0.8
+    );
+    seaGrad.addColorStop(0, '#0f364f');
+    seaGrad.addColorStop(0.5, '#0a2438');
+    seaGrad.addColorStop(1, '#051320');
+
+    ctx.fillStyle = seaGrad;
+    ctx.fillRect(left, top, width, height);
+
+    // Subtle nautical bathymetry shelf contours around headland & harbor
+    ctx.save();
+    ctx.strokeStyle = 'rgba(103, 212, 232, 0.08)';
+    ctx.lineWidth = 1.5;
+    for (let i = 1; i <= 3; i++) {
+      ctx.beginPath();
+      ctx.ellipse(175, 195, 175 + i * 68, 150 + i * 56, 0.25, -0.4, Math.PI * 0.9);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.ellipse(1010, 385, 120 + i * 58, 220 + i * 48, 0, Math.PI * 0.5, Math.PI * 1.5);
+      ctx.stroke();
+    }
+
+    // Animated sinusoidal ocean swells spanning the entire visible canvas
+    const waveStep = 44;
+    const startY = Math.floor(top / waveStep) * waveStep - waveStep;
+    const endY = bottom + waveStep;
+    const driftX = (this.elapsed * 18) % 160;
+
+    for (let row = startY, idx = 0; row <= endY; row += waveStep, idx++) {
+      const phase = this.elapsed * 1.15 + idx * 0.7;
+      const alpha = 0.045 + 0.02 * Math.sin(phase);
+      ctx.strokeStyle = `rgba(148, 222, 247, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+
+      ctx.beginPath();
+      for (let x = left - 80; x <= right + 80; x += 36) {
+        const y =
+          row +
+          Math.sin((x + driftX) * 0.022 + phase) * 6 +
+          Math.cos((x - driftX * 0.6) * 0.012 + idx) * 3;
+        if (x === left - 80) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    // Subtle water surface shimmer glints
+    for (let i = 0; i < 18; i++) {
+      const gx = ((i * 193 + this.elapsed * (10 + (i % 4) * 3)) % (level.worldSize.width + 160)) - 80;
+      const gy = ((i * 97 + Math.sin(this.elapsed + i) * 14) % (level.worldSize.height + 80)) - 40;
+      const glintAlpha = 0.06 + 0.07 * Math.max(0, Math.sin(this.elapsed * 2.2 + i * 1.7));
+      ctx.strokeStyle = `rgba(224, 247, 255, ${glintAlpha.toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(gx - 10, gy);
+      ctx.lineTo(gx + 10, gy);
+      ctx.stroke();
+    }
+
+    // Subtle etched nautical compass rose in open water
+    this._renderCompassRose(ctx, 130, 645, 42);
+    ctx.restore();
+  }
+
+  /**
+   * Render animated directional ocean current channels.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Array<object>} currents
+   */
+  renderCurrents(ctx, currents = []) {
+    for (const current of currents) {
+      const pts = current.points;
+      if (!pts || pts.length < 2) continue;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Soft translucent current channel ribbon
+      this._traceSmoothSpline(ctx, pts);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.09)';
+      ctx.lineWidth = current.width;
+      ctx.stroke();
+
+      // Inner brighter streamline ribbon
+      this._traceSmoothSpline(ctx, pts);
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.16)';
+      ctx.lineWidth = current.width * 0.34;
+      ctx.stroke();
+
+      // Animated flowing dashed streamlines
+      for (const offset of [-current.width * 0.22, 0, current.width * 0.22]) {
+        ctx.save();
+        ctx.translate(0, offset);
+        this._traceSmoothSpline(ctx, pts);
+        ctx.setLineDash([18, 26]);
+        ctx.lineDashOffset = -(this.elapsed * current.speed) + offset;
+        ctx.strokeStyle = offset === 0 ? 'rgba(186, 230, 253, 0.32)' : 'rgba(125, 211, 252, 0.18)';
+        ctx.lineWidth = offset === 0 ? 2 : 1.2;
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.setLineDash([]);
+
+      // Moving flow chevrons along the spline
+      const chevronCount = 4;
+      for (let i = 0; i < chevronCount; i++) {
+        const t = ((i / chevronCount) + (this.elapsed * current.speed) / 900) % 1;
+        const sample = this._samplePolyline(pts, t);
+        const fade = Math.sin(t * Math.PI);
+
+        ctx.save();
+        ctx.translate(sample.x, sample.y);
+        ctx.rotate(sample.angle);
+        ctx.strokeStyle = `rgba(186, 230, 253, ${(0.55 * fade).toFixed(3)})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-7, -6);
+        ctx.lineTo(2, 0);
+        ctx.lineTo(-7, 6);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Render coastal rocks, shallow reefs, and animated seafoam rings.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Array<object>} rocks
+   */
+  renderRocks(ctx, rocks = []) {
+    for (const rock of rocks) {
+      const shape = this._getRockShape(rock.seed, rock.radius);
+      const foamPulse = Math.sin(this.elapsed * 2.1 + rock.seed) * 2.4;
+
+      ctx.save();
+      ctx.translate(rock.x, rock.y);
+
+      // Submerged turquoise reef shelf
+      ctx.beginPath();
+      ctx.arc(0, 0, rock.radius * 1.65, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.09)';
+      ctx.fill();
+
+      // Animated surf foam halo
+      this._tracePolygonPoints(ctx, shape.outer, 1.22 + foamPulse / rock.radius);
+      ctx.strokeStyle = 'rgba(224, 247, 255, 0.34)';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // Rock water shadow
+      ctx.save();
+      ctx.translate(4, 6);
+      this._tracePolygonPoints(ctx, shape.outer, 1);
+      ctx.fillStyle = 'rgba(2, 10, 18, 0.5)';
+      ctx.fill();
+      ctx.restore();
+
+      // Outer granite base
+      this._tracePolygonPoints(ctx, shape.outer, 1);
+      ctx.fillStyle = '#2d3f4d';
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#536c7e';
+      ctx.stroke();
+
+      // Upper crag facet with lighthouse-side highlight
+      this._tracePolygonPoints(ctx, shape.inner, 1);
+      ctx.fillStyle = '#475e6e';
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(203, 225, 238, 0.32)';
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Render coastal headland, breakwater jetty, harbor shoreline, docks, bollards, and berth.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {object} level
+   */
+  renderHarborAndLand(ctx, level) {
+    const { landmasses, harbor } = level;
+
+    // 1. Coastal surf foam along land edges
+    ctx.save();
+    const surfShift = 5 + Math.sin(this.elapsed * 1.9) * 2.5;
+    for (const poly of [landmasses.headland, landmasses.breakwater, landmasses.harborShore]) {
+      this._tracePolygonPoints(ctx, poly, 1);
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.22)';
+      ctx.lineWidth = surfShift + 6;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 2. Breakwater stone jetty
+    this._renderLandPolygon(ctx, landmasses.breakwater, '#2b3d4a', '#576f80', true);
+
+    // 3. Rocky headland & harbor shoreline
+    this._renderLandPolygon(ctx, landmasses.headland, '#243844', '#4d6b7c', false);
+    this._renderLandPolygon(ctx, landmasses.harborShore, '#233642', '#4c6a7a', false);
+
+    // Subtle cliff contour shelf on headland
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(130, 145, 130, -0.5, Math.PI * 0.72);
+    ctx.strokeStyle = 'rgba(148, 184, 204, 0.16)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    // 4. Marked Cargo Berth water zone
+    this._renderBerthZone(ctx, harbor.berthZone);
+
+    // 5. Harbor stone quay wall
+    const q = harbor.quayWall;
+    ctx.save();
+    ctx.shadowColor = 'rgba(2, 10, 18, 0.55)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetX = -4;
+    ctx.fillStyle = '#3b4e5c';
+    ctx.strokeStyle = '#738c9e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(q.x, q.y, q.width, q.height, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Quay expansion joints
+    ctx.save();
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+    ctx.lineWidth = 1.5;
+    for (let y = q.y + 34; y < q.y + q.height; y += 34) {
+      ctx.beginPath();
+      ctx.moveTo(q.x + 2, y);
+      ctx.lineTo(q.x + q.width - 2, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 6. Timber Harbor Docks / Piers
+    for (const dock of harbor.docks) {
+      this._renderWoodenDock(ctx, dock);
+    }
+
+    // 7. Iron Mooring Bollards
+    for (const b of harbor.bollards) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#1e293b';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#f6c95d';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 8. Dockside warm lanterns
+    for (const l of harbor.lanterns) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#fde68a';
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = '#92400e';
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Render seabed anchor buoys.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Array<object>} buoys
+   */
+  renderAnchorBuoys(ctx, buoys = []) {
+    for (const buoy of buoys) {
+      const bobY = Math.sin(this.elapsed * 2.2 + buoy.x) * 1.5;
+      ctx.save();
+      ctx.translate(buoy.x, buoy.y + bobY);
+
+      // Water ring
+      ctx.beginPath();
+      ctx.arc(0, 0, buoy.radius * 1.7 + Math.sin(this.elapsed * 2.5) * 1.5, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.24)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Buoy hull
+      ctx.beginPath();
+      ctx.arc(0, 0, buoy.radius, 0, Math.PI * 2);
+      ctx.fillStyle = '#b91c1c';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#fca5a5';
+      ctx.stroke();
+
+      // Beacon cap
+      const blink = 0.55 + 0.45 * Math.sin(this.elapsed * 3.5);
+      ctx.beginPath();
+      ctx.arc(0, 0, buoy.radius * 0.42, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(253, 224, 71, ${blink.toFixed(3)})`;
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Render heavy iron anchor chains with subtle current sag and interlocking links.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Array<{ p1: {x:number,y:number}, p2: {x:number,y:number}, sag: number, tension: number }>} chainSegments
+   */
+  renderAnchorChains(ctx, chainSegments = []) {
+    for (let idx = 0; idx < chainSegments.length; idx++) {
+      const seg = chainSegments[idx];
+      const { p1, p2, sag = 20, tension = 0.6 } = seg;
+
+      const midX = (p1.x + p2.x) * 0.5;
+      const midY =
+        (p1.y + p2.y) * 0.5 +
+        sag * (1.15 - tension * 0.55) +
+        Math.sin(this.elapsed * 1.7 + idx) * 2.5;
+
+      // Underwater chain shadow
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(p1.x + 3, p1.y + 6);
+      ctx.quadraticCurveTo(midX + 3, midY + 7, p2.x + 3, p2.y + 6);
+      ctx.strokeStyle = 'rgba(2, 10, 18, 0.42)';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.restore();
+
+      // Sample points along quadratic curve to draw alternating iron chain links
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const linkStep = 10.5;
+      const count = Math.max(4, Math.floor(dist / linkStep));
+
+      ctx.save();
+      for (let i = 0; i <= count; i++) {
+        const t = i / count;
+        const inv = 1 - t;
+        const x = inv * inv * p1.x + 2 * inv * t * midX + t * t * p2.x;
+        const y = inv * inv * p1.y + 2 * inv * t * midY + t * t * p2.y;
+
+        const tx = 2 * inv * (midX - p1.x) + 2 * t * (p2.x - midX);
+        const ty = 2 * inv * (midY - p1.y) + 2 * t * (p2.y - midY);
+        const angle = Math.atan2(ty, tx);
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+
+        if (i % 2 === 0) {
+          // Flat-lying oval iron link
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 5.2, 2.9, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        } else {
+          // Edge-on interlocking link
+          ctx.beginPath();
+          ctx.roundRect(-4.2, -1.3, 8.4, 2.6, 1.2);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fill();
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Render the coastal lighthouse on the headland.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {object} lighthouse
+   */
+  renderLighthouse(ctx, lighthouse) {
+    const { x, y, baseRadius, towerRadius, beamAngle } = lighthouse;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Long coastal tower shadow cast toward SE
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 8, 16, 0.42)';
+    ctx.beginPath();
+    ctx.moveTo(-towerRadius * 0.6, towerRadius * 0.7);
+    ctx.lineTo(towerRadius * 0.7, -towerRadius * 0.6);
+    ctx.lineTo(towerRadius * 3.4, towerRadius * 2.2);
+    ctx.lineTo(towerRadius * 1.9, towerRadius * 3.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Stone masonry terrace foundation
+    ctx.beginPath();
+    ctx.arc(0, 0, baseRadius, 0, Math.PI * 2);
+    ctx.fillStyle = '#475a69';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#8fa6b8';
+    ctx.stroke();
+
+    // Radial terrace joints
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * towerRadius, Math.sin(a) * towerRadius);
+      ctx.lineTo(Math.cos(a) * baseRadius, Math.sin(a) * baseRadius);
+      ctx.stroke();
+    }
+
+    // Lighthouse tower body (classic cream & crimson maritime rings)
+    ctx.beginPath();
+    ctx.arc(0, 0, towerRadius + 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#334155';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, towerRadius, 0, Math.PI * 2);
+    ctx.fillStyle = '#b91c1c';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#f8fafc';
+    ctx.stroke();
+
+    // Observation gallery railing
+    ctx.beginPath();
+    ctx.arc(0, 0, towerRadius * 0.76, 0, Math.PI * 2);
+    ctx.fillStyle = '#1e293b';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.stroke();
+
+    // Brass lantern room & glass mullions
+    ctx.beginPath();
+    ctx.arc(0, 0, towerRadius * 0.56, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(254, 243, 199, 0.25)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#d4a345';
+    ctx.stroke();
+
+    // Rotating Fresnel lens optic inside lantern room
+    ctx.save();
+    ctx.rotate(beamAngle);
+    const coreGlow = ctx.createRadialGradient(0, 0, 2, 0, 0, towerRadius * 0.6);
+    coreGlow.addColorStop(0, '#ffffff');
+    coreGlow.addColorStop(0.55, '#fde047');
+    coreGlow.addColorStop(1, 'rgba(250, 204, 21, 0)');
+    ctx.fillStyle = coreGlow;
+    ctx.beginPath();
+    ctx.arc(0, 0, towerRadius * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bullseye lens bar
+    ctx.fillStyle = '#fffbeb';
+    ctx.beginPath();
+    ctx.roundRect(-3, -towerRadius * 0.36, 10, towerRadius * 0.72, 3);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  /**
+   * Render volumetric Fresnel lighthouse beam, capstan prism beams, dock lantern pools,
+   * and atmospheric mist particles.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {object} level
+   * @param {Array<object>} capstans
+   */
+  renderAtmosphericLighting(ctx, level, capstans = []) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    // 1. Primary Lighthouse Fresnel sweeping beam (double-ended maritime optic)
+    const lh = level.lighthouse;
+    this._renderBeamCone(
+      ctx,
+      lh.x,
+      lh.y,
+      lh.beamRange,
+      lh.beamAngle,
+      lh.beamSpread,
+      'rgba(253, 224, 71, 0.24)',
+      'rgba(246, 201, 93, 0.08)'
+    );
+    this._renderBeamCone(
+      ctx,
+      lh.x,
+      lh.y,
+      lh.beamRange * 0.52,
+      lh.beamAngle + Math.PI,
+      lh.beamSpread * 0.85,
+      'rgba(253, 224, 71, 0.10)',
+      'rgba(246, 201, 93, 0.03)'
+    );
+
+    // 2. Beacon-Prism Capstan beams
+    for (const c of capstans) {
+      const innerColor = c.prismColor === '#5eead4'
+        ? 'rgba(94, 234, 212, 0.20)'
+        : 'rgba(246, 201, 93, 0.20)';
+      const midColor = c.prismColor === '#5eead4'
+        ? 'rgba(94, 234, 212, 0.06)'
+        : 'rgba(246, 201, 93, 0.06)';
+      this._renderBeamCone(ctx, c.x, c.y, c.beamRange, c.angle, c.beamSpread, innerColor, midColor);
+    }
+
+    // 3. Warm dock lantern pools reflecting on harbor water
+    for (const lantern of level.harbor.lanterns) {
+      const flicker = 0.92 + 0.08 * Math.sin(this.elapsed * 4.5 + lantern.x);
+      const pool = ctx.createRadialGradient(
+        lantern.x,
+        lantern.y,
+        2,
+        lantern.x,
+        lantern.y,
+        46 * flicker
+      );
+      pool.addColorStop(0, 'rgba(253, 224, 120, 0.28)');
+      pool.addColorStop(0.5, 'rgba(245, 158, 11, 0.10)');
+      pool.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = pool;
+      ctx.beginPath();
+      ctx.arc(lantern.x, lantern.y, 46 * flicker, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 4. Drifting sea-mist motes (brighter when illuminated by lighthouse beam)
+    for (const p of this._mistParticles) {
+      const dx = p.x - lh.x;
+      const dy = p.y - lh.y;
+      const dist = Math.hypot(dx, dy);
+      const angleDiff = Math.abs(this._normalizeAngle(Math.atan2(dy, dx) - lh.beamAngle));
+      const inBeam = dist < lh.beamRange && angleDiff < lh.beamSpread * 1.15;
+      const alpha = inBeam ? p.alpha * 2.4 : p.alpha;
+
+      ctx.fillStyle = inBeam
+        ? `rgba(254, 240, 138, ${Math.min(0.6, alpha).toFixed(3)})`
+        : `rgba(186, 230, 253, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Render subtle screen-space atmospheric twilight vignette.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} width
+   * @param {number} height
+   */
+  renderVignette(ctx, width, height) {
+    ctx.save();
+    const r = Math.hypot(width, height) * 0.56;
+    const grad = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.5,
+      r * 0.45,
+      width * 0.5,
+      height * 0.5,
+      r
+    );
+    grad.addColorStop(0, 'rgba(4, 12, 20, 0)');
+    grad.addColorStop(1, 'rgba(2, 8, 15, 0.48)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+
+  /**
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} originX
    * @param {number} originY
    * @param {number} radius
    * @param {number} angle
+   * @param {number} spread
+   * @param {string} innerColor
+   * @param {string} midColor
    */
-  renderFresnelSweep(ctx, originX, originY, radius, angle) {
+  _renderBeamCone(ctx, originX, originY, radius, angle, spread, innerColor, midColor) {
     ctx.save();
     ctx.translate(originX, originY);
     ctx.rotate(angle);
 
-    const spread = 0.24;
-    const gradient = ctx.createRadialGradient(0, 0, 8, 0, 0, radius);
-    gradient.addColorStop(0, 'rgba(246, 201, 93, 0.34)');
-    gradient.addColorStop(0.5, 'rgba(246, 201, 93, 0.10)');
-    gradient.addColorStop(1, 'rgba(246, 201, 93, 0)');
+    const grad = ctx.createRadialGradient(0, 0, 10, 0, 0, radius);
+    grad.addColorStop(0, innerColor);
+    grad.addColorStop(0.45, midColor);
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.arc(0, 0, radius, -spread, spread);
     ctx.closePath();
-    ctx.fillStyle = gradient;
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Soft outer scatter cone
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, radius * 0.85, -spread * 1.45, spread * 1.45);
+    ctx.closePath();
+    ctx.fillStyle = midColor;
     ctx.fill();
 
     ctx.restore();
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Array<{x:number,y:number}>} points
+   * @param {string} fill
+   * @param {string} stroke
+   * @param {boolean} isJetty
+   */
+  _renderLandPolygon(ctx, points, fill, stroke, isJetty) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(2, 8, 16, 0.5)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 5;
+    this._tracePolygonPoints(ctx, points, 1);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    this._tracePolygonPoints(ctx, points, 1);
+    ctx.lineWidth = isJetty ? 2.2 : 2.6;
+    ctx.strokeStyle = stroke;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ x:number, y:number, width:number, height:number }} dock
+   */
+  _renderWoodenDock(ctx, dock) {
+    ctx.save();
+
+    // Dock shadow on harbor water
+    ctx.fillStyle = 'rgba(2, 10, 18, 0.45)';
+    ctx.beginPath();
+    ctx.roundRect(dock.x + 3, dock.y + 6, dock.width, dock.height, 4);
+    ctx.fill();
+
+    // Timber pilings beneath corners/edges
+    ctx.fillStyle = '#332215';
+    for (let px = dock.x + 14; px < dock.x + dock.width; px += 38) {
+      for (const py of [dock.y - 2, dock.y + dock.height + 2]) {
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Weathered timber deck
+    ctx.fillStyle = '#755336';
+    ctx.strokeStyle = '#a47952';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(dock.x, dock.y, dock.width, dock.height, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Individual plank lines
+    ctx.strokeStyle = 'rgba(42, 24, 12, 0.55)';
+    ctx.lineWidth = 1.1;
+    for (let x = dock.x + 12; x < dock.x + dock.width - 4; x += 12) {
+      ctx.beginPath();
+      ctx.moveTo(x, dock.y + 2);
+      ctx.lineTo(x, dock.y + dock.height - 2);
+      ctx.stroke();
+    }
+
+    // Stringer runners
+    ctx.strokeStyle = 'rgba(214, 179, 138, 0.25)';
+    ctx.lineWidth = 1.5;
+    for (const sy of [dock.y + 5, dock.y + dock.height - 5]) {
+      ctx.beginPath();
+      ctx.moveTo(dock.x + 4, sy);
+      ctx.lineTo(dock.x + dock.width - 4, sy);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ x:number, y:number, width:number, height:number, label:string }} berth
+   */
+  _renderBerthZone(ctx, berth) {
+    const pulse = 0.35 + 0.15 * Math.sin(this.elapsed * 2.2);
+    ctx.save();
+
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
+    ctx.beginPath();
+    ctx.roundRect(berth.x, berth.y, berth.width, berth.height, 10);
+    ctx.fill();
+
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -this.elapsed * 12;
+    ctx.strokeStyle = `rgba(94, 234, 212, ${pulse.toFixed(3)})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillStyle = 'rgba(153, 246, 228, 0.55)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(berth.label, berth.x + berth.width * 0.5, berth.y + berth.height * 0.5);
+
+    ctx.restore();
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} cx
+   * @param {number} cy
+   * @param {number} r
+   */
+  _renderCompassRose(ctx, cx, cy, r) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = 'rgba(124, 198, 226, 0.14)';
+    ctx.fillStyle = 'rgba(124, 198, 226, 0.14)';
+    ctx.lineWidth = 1.2;
+
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2);
+      ctx.lineTo(Math.cos(a) * r * 1.12, Math.sin(a) * r * 1.12);
+      ctx.stroke();
+    }
+
+    ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('N', 0, -r * 1.28);
+    ctx.restore();
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Array<{x:number,y:number}>} pts
+   */
+  _traceSmoothSpline(ctx, pts) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i].x + pts[i + 1].x) * 0.5;
+      const my = (pts[i].y + pts[i + 1].y) * 0.5;
+      ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last.x, last.y);
+  }
+
+  /**
+   * @param {Array<{x:number,y:number}>} pts
+   * @param {number} t
+   * @returns {{ x:number, y:number, angle:number }}
+   */
+  _samplePolyline(pts, t) {
+    const segCount = pts.length - 1;
+    const scaled = Math.min(segCount - 0.0001, Math.max(0, t * segCount));
+    const idx = Math.floor(scaled);
+    const localT = scaled - idx;
+    const a = pts[idx];
+    const b = pts[idx + 1];
+    return {
+      x: a.x + (b.x - a.x) * localT,
+      y: a.y + (b.y - a.y) * localT,
+      angle: Math.atan2(b.y - a.y, b.x - a.x)
+    };
+  }
+
+  /**
+   * @param {number} seed
+   * @param {number} radius
+   */
+  _getRockShape(seed, radius) {
+    const key = `${seed}:${radius}`;
+    if (this._rockCache.has(key)) return this._rockCache.get(key);
+
+    const outer = [];
+    const inner = [];
+    const vertices = 8;
+    for (let i = 0; i < vertices; i++) {
+      const angle = (i / vertices) * Math.PI * 2;
+      const jitter = 0.78 + 0.36 * Math.abs(Math.sin(seed * 12.9898 + i * 78.233));
+      const rOuter = radius * jitter;
+      const rInner = rOuter * 0.56;
+      outer.push({ x: Math.cos(angle) * rOuter, y: Math.sin(angle) * rOuter });
+      inner.push({
+        x: Math.cos(angle) * rInner - radius * 0.1,
+        y: Math.sin(angle) * rInner - radius * 0.1
+      });
+    }
+
+    const shape = { outer, inner };
+    this._rockCache.set(key, shape);
+    return shape;
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Array<{x:number,y:number}>} points
+   * @param {number} scale
+   */
+  _tracePolygonPoints(ctx, points, scale = 1) {
+    ctx.beginPath();
+    for (let i = 0; i < points.length; i++) {
+      const px = points[i].x * scale;
+      const py = points[i].y * scale;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  /**
+   * @param {number} count
+   */
+  _createMistParticles(count) {
+    const particles = [];
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: (i * 137) % 1240,
+        y: (i * 89) % 720,
+        vx: 8 + (i % 5) * 3.5,
+        vy: -2 + (i % 3) * 2,
+        size: 1.4 + (i % 3) * 0.9,
+        alpha: 0.08 + (i % 4) * 0.03
+      });
+    }
+    return particles;
+  }
+
+  /**
+   * @param {number} a
+   * @returns {number}
+   */
+  _normalizeAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
   }
 }

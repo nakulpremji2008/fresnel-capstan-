@@ -18,32 +18,57 @@ class Game {
     this.controls = new Controls(canvas);
     this.physics = new PhysicsWorld();
     this.effects = new EffectsLayer();
-    this.level = getLevel(0);
 
     this.width = 0;
     this.height = 0;
     this.dpr = 1;
+    this.camera = { scale: 1, offsetX: 0, offsetY: 0 };
+
     this.lastTimestamp = 0;
     this.rafId = null;
 
-    // Preview entities to verify canvas rendering and module integration.
-    this.previewCapstan = new Capstan({ x: 0, y: 0, radius: 24 });
-    this.previewBarge = new Barge({ x: 0, y: 0 });
+    this.level = null;
+    this.capstans = [];
+    this.barges = [];
+    this.entityMap = new Map();
   }
 
   init() {
+    this.loadLevel(0);
     this.controls.attach();
     this.handleResize();
     window.addEventListener('resize', () => this.handleResize());
 
-    this.ui.setStatus({
-      level: `Sector: ${this.level.name}`,
-      status: 'Canvas Active',
-      hint: 'HTML5 Canvas initialized — modular engine loop running'
-    });
-
     this.lastTimestamp = performance.now();
     this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+  }
+
+  /**
+   * Load sector data and construct visual entities.
+   * @param {number} index
+   */
+  loadLevel(index = 0) {
+    const template = getLevel(index);
+    this.level = structuredClone(template);
+    this.entityMap.clear();
+
+    this.capstans = this.level.capstans.map((cfg) => {
+      const capstan = new Capstan(cfg);
+      this.entityMap.set(capstan.id, capstan);
+      return capstan;
+    });
+
+    this.barges = this.level.barges.map((cfg) => {
+      const barge = new Barge(cfg);
+      this.entityMap.set(barge.id, barge);
+      return barge;
+    });
+
+    this.ui.setStatus({
+      level: `Sector: ${this.level.name}`,
+      status: 'Dusk Tide',
+      hint: 'Coastal lighthouse & harbor environment active'
+    });
   }
 
   handleResize() {
@@ -56,10 +81,18 @@ class Game {
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    this.previewCapstan.x = this.width * 0.5;
-    this.previewCapstan.y = this.height * 0.5;
-    this.previewBarge.x = this.width * 0.5 + Math.min(180, this.width * 0.22);
-    this.previewBarge.y = this.height * 0.5 + 48;
+    const worldW = this.level.worldSize.width;
+    const worldH = this.level.worldSize.height;
+    const padding = this.width < 640 ? 6 : 16;
+
+    const scale = Math.min(
+      (this.width - padding * 2) / worldW,
+      (this.height - padding * 2) / worldH
+    );
+
+    this.camera.scale = Math.max(0.1, scale);
+    this.camera.offsetX = (this.width - worldW * this.camera.scale) * 0.5;
+    this.camera.offsetY = (this.height - worldH * this.camera.scale) * 0.5;
   }
 
   /**
@@ -79,81 +112,125 @@ class Game {
    * @param {number} dt
    */
   update(dt) {
-    this.physics.step(dt, { level: this.level });
+    this.physics.step(dt, { level: this.level, capstans: this.capstans, barges: this.barges });
     this.effects.update(dt);
-    this.previewCapstan.update(dt);
-    this.previewBarge.update(dt);
+
+    // Rotate coastal lighthouse Fresnel optic
+    const lh = this.level.lighthouse;
+    lh.beamAngle = (lh.beamAngle + lh.beamSpeed * dt) % (Math.PI * 2);
+
+    for (const capstan of this.capstans) {
+      capstan.update(dt);
+    }
+    for (const barge of this.barges) {
+      barge.update(dt);
+    }
   }
 
   render() {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
 
-    this.renderGrid(ctx);
-    this.effects.renderFresnelSweep(
-      ctx,
-      this.previewCapstan.x,
-      this.previewCapstan.y,
-      Math.max(this.width, this.height) * 0.45,
-      this.previewCapstan.angle
-    );
+    const { scale, offsetX, offsetY } = this.camera;
+    const viewBounds = {
+      left: -offsetX / scale - 40,
+      top: -offsetY / scale - 40,
+      right: (this.width - offsetX) / scale + 40,
+      bottom: (this.height - offsetY) / scale + 40
+    };
 
-    this.previewBarge.render(ctx);
-    this.previewCapstan.render(ctx);
-    this.renderPointerMarker(ctx);
-    this.renderStatusBadge(ctx);
-  }
-
-  /**
-   * @param {CanvasRenderingContext2D} ctx
-   */
-  renderGrid(ctx) {
-    const step = 48;
     ctx.save();
-    ctx.strokeStyle = 'rgba(124, 198, 226, 0.08)';
-    ctx.lineWidth = 1;
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(scale, scale);
 
-    ctx.beginPath();
-    for (let x = step; x < this.width; x += step) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, this.height);
+    // 1. Large animated ocean background
+    this.effects.renderOcean(ctx, viewBounds, this.level);
+
+    // 2. Animated ocean currents
+    this.effects.renderCurrents(ctx, this.level.currents);
+
+    // 3. Coastal rocks & reefs
+    this.effects.renderRocks(ctx, this.level.rocks);
+
+    // 4. Headland, breakwater, harbor & docks
+    this.effects.renderHarborAndLand(ctx, this.level);
+
+    // 5. Anchor buoys & heavy iron anchor chains
+    this.effects.renderAnchorBuoys(ctx, this.level.buoys);
+    this.effects.renderAnchorChains(ctx, this._resolveChainSegments());
+
+    // 6. Heavy cargo barges
+    for (const barge of this.barges) {
+      barge.render(ctx);
     }
-    for (let y = step; y < this.height; y += step) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(this.width, y);
+
+    // 7. Beacon-prism capstans
+    for (const capstan of this.capstans) {
+      capstan.render(ctx);
     }
-    ctx.stroke();
+
+    // 8. Coastal lighthouse
+    this.effects.renderLighthouse(ctx, this.level.lighthouse);
+
+    // 9. Atmospheric lighting & volumetric Fresnel beams
+    this.effects.renderAtmosphericLighting(ctx, this.level, this.capstans);
+
     ctx.restore();
+
+    // 10. Screen-space twilight vignette & subtle pointer reticle
+    this.effects.renderVignette(ctx, this.width, this.height);
+    this._renderPointerMarker(ctx);
+  }
+
+  /**
+   * Resolve chain endpoint coordinates from live entities and buoys.
+   * @returns {Array<{ p1: {x:number,y:number}, p2: {x:number,y:number}, sag: number, tension: number }>}
+   */
+  _resolveChainSegments() {
+    return this.level.chains
+      .map((chain) => {
+        const p1 = this._resolveEndpoint(chain.from);
+        const p2 = this._resolveEndpoint(chain.to);
+        if (!p1 || !p2) return null;
+        return { p1, p2, sag: chain.sag, tension: chain.tension };
+      })
+      .filter(Boolean);
+  }
+
+  /**
+   * @param {object} ref
+   * @returns {{ x: number, y: number } | null}
+   */
+  _resolveEndpoint(ref) {
+    if (!ref) return null;
+    if (ref.type === 'point') return { x: ref.x, y: ref.y };
+    if (ref.type === 'buoy') {
+      const buoy = this.level.buoys.find((b) => b.id === ref.id);
+      return buoy ? { x: buoy.x, y: buoy.y } : null;
+    }
+
+    const entity = this.entityMap.get(ref.id);
+    if (!entity) return null;
+
+    if (ref.type === 'capstan') return { x: entity.x, y: entity.y };
+    if (ref.type === 'bargeBow') return entity.getBowPoint();
+    if (ref.type === 'bargeStern') return entity.getSternPoint();
+    return null;
   }
 
   /**
    * @param {CanvasRenderingContext2D} ctx
    */
-  renderPointerMarker(ctx) {
+  _renderPointerMarker(ctx) {
     if (!this.controls.pointer.active) return;
     const { x, y, down } = this.controls.pointer;
 
     ctx.save();
     ctx.beginPath();
-    ctx.arc(x, y, down ? 10 : 6, 0, Math.PI * 2);
-    ctx.strokeStyle = down ? '#f6c95d' : 'rgba(124, 198, 226, 0.65)';
+    ctx.arc(x, y, down ? 11 : 7, 0, Math.PI * 2);
+    ctx.strokeStyle = down ? '#f6c95d' : 'rgba(124, 198, 226, 0.55)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    ctx.restore();
-  }
-
-  /**
-   * @param {CanvasRenderingContext2D} ctx
-   */
-  renderStatusBadge(ctx) {
-    ctx.save();
-    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.fillStyle = 'rgba(230, 242, 248, 0.72)';
-    ctx.fillText(
-      `G1167: FRESNEL CAPSTAN // CANVAS ${this.width}x${this.height} @${this.dpr}x`,
-      16,
-      26
-    );
     ctx.restore();
   }
 }
