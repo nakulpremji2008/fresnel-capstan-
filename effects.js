@@ -107,6 +107,14 @@ export class SoundManager {
     this._tone({ freq: 240, endFreq: 120, duration: 0.09, gain: 0.045, type: 'sine' });
   }
 
+  /**
+   * Play a low harbor foghorn tone when the fog deadline expires.
+   */
+  playFailed() {
+    if (!this.enabled) return;
+    this._tone({ freq: 146.83, endFreq: 98.0, duration: 0.38, gain: 0.06, type: 'sawtooth' });
+  }
+
   _ensureContext() {
     if (this.ctx || typeof window === 'undefined') return this.ctx;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;

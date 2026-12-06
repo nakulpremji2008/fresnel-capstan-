@@ -97,6 +97,21 @@ body {
   border-color: rgba(56, 189, 248, 0.4);
 }
 
+.hud-pill--warn {
+  color: var(--accent-beam);
+  border-color: rgba(246, 201, 93, 0.5);
+}
+
+.hud-pill--danger {
+  color: #fda4af;
+  border-color: rgba(251, 113, 133, 0.58);
+  background: rgba(76, 29, 36, 0.55);
+}
+
+.menu-kicker--danger {
+  color: #fb7185;
+}
+
 .hud-btn {
   appearance: none;
   font: inherit;
