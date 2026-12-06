@@ -106,7 +106,7 @@
                 style="--stagger: 0"
               >
                 <span class="btn-label">Play Game</span>
-                <span class="btn-tag">Select Level</span>
+                <span id="menu-play-tag" class="btn-tag">Level 1</span>
               </button>
 
               <button
@@ -601,6 +601,53 @@
     </footer>
   </div>
 
+  <div id="boot-error-overlay" class="boot-error-overlay is-hidden" role="alert" aria-live="assertive">
+    <div class="boot-error-card">
+      <p class="menu-kicker menu-kicker--danger">SYSTEM DIAGNOSTIC</p>
+      <h2 id="boot-error-title" class="panel-title">Unable to Launch Game</h2>
+      <p id="boot-error-message" class="menu-subtitle"></p>
+      <p id="boot-error-hint" class="boot-error-hint"></p>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      function showBootDiagnostic(title, message, hint) {
+        var box = document.getElementById('boot-error-overlay');
+        if (!box) return;
+        document.getElementById('boot-error-title').textContent = title;
+        document.getElementById('boot-error-message').textContent = message;
+        document.getElementById('boot-error-hint').textContent = hint || '';
+        box.classList.remove('is-hidden');
+      }
+      window.__showFresnelError = showBootDiagnostic;
+      window.addEventListener('error', function (ev) {
+        if (!window.__fresnelGameBooted) {
+          showBootDiagnostic(
+            'Initialization Error',
+            (ev && ev.message) || 'Failed to load game scripts.',
+            window.location.protocol === 'file:'
+              ? 'ES Modules cannot run directly over file://. Launch via a local HTTP server (e.g. npm start or npx serve .) and open http://localhost:3000.'
+              : 'Open browser DevTools console for module details.'
+          );
+        }
+      });
+      setTimeout(function () {
+        if (!window.__fresnelGameBooted) {
+          var isFile = window.location.protocol === 'file:';
+          showBootDiagnostic(
+            isFile ? 'Local Server Required (file:// Blocked)' : 'Game Script Did Not Start',
+            isFile
+              ? 'Your browser blocked ES Module scripts when opening index.html directly via file://.'
+              : 'game.js did not finish initializing within 2 seconds.',
+            isFile
+              ? 'Run "npm start" or "npx serve ." in the project folder and open http://localhost:3000 in your browser.'
+              : 'Check the browser console for network or JavaScript module errors.'
+          );
+        }
+      }, 2000);
+    })();
+  </script>
   <script type="module" src="game.js"></script>
 </body>
 </html>

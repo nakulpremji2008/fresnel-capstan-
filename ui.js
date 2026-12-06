@@ -291,6 +291,7 @@ export class GameUI {
 
     // Main menu & modal controls
     this.playBtn = document.getElementById('btn-play');
+    this.menuPlayTag = document.getElementById('menu-play-tag');
     this.levelsBtn = document.getElementById('btn-levels');
     this.menuLevelsTag = document.getElementById('menu-levels-tag');
     this.instructionsBtn = document.getElementById('btn-instructions');
@@ -854,7 +855,13 @@ export class GameUI {
   }
 
   _bindEvents() {
-    this.playBtn?.addEventListener('click', () => this._navigateTo('levels'));
+    this.playBtn?.addEventListener('click', () => {
+      const targetIndex = Math.min(
+        Math.max(0, this.levels.length - 1),
+        Math.max(0, this.progress.unlockedCount - 1)
+      );
+      this.launchLevel(targetIndex);
+    });
     this.levelsBtn?.addEventListener('click', () => this._navigateTo('levels'));
     this.instructionsBtn?.addEventListener('click', () => this._navigateTo('instructions'));
     this.settingsBtn?.addEventListener('click', () => this._navigateTo('settings'));
@@ -1042,6 +1049,10 @@ export class GameUI {
     }
     if (this.menuLevelsTag) {
       this.menuLevelsTag.textContent = `${this.progress.unlockedCount}/${this.levels.length} Open`;
+    }
+    if (this.menuPlayTag) {
+      const targetNum = Math.min(this.levels.length, Math.max(1, this.progress.unlockedCount));
+      this.menuPlayTag.textContent = `Level ${targetNum}`;
     }
 
     this.levels.forEach((level, index) => {

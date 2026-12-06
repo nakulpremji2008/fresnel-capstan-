@@ -45,6 +45,20 @@ export class Game {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    if (!this.ctx) {
+      throw new Error('HTML5 Canvas 2D context could not be initialized.');
+    }
+    if (typeof this.ctx.roundRect !== 'function') {
+      this.ctx.roundRect = function (x, y, w, h, radii = 0) {
+        const r = Math.min(Array.isArray(radii) ? radii[0] : radii, Math.abs(w) * 0.5, Math.abs(h) * 0.5);
+        this.moveTo(x + r, y);
+        this.arcTo(x + w, y, x + w, y + h, r);
+        this.arcTo(x + w, y + h, x, y + h, r);
+        this.arcTo(x, y + h, x, y, r);
+        this.arcTo(x, y, x + w, y, r);
+        this.closePath();
+      };
+    }
 
     this.state = GAME_STATES.MENU;
     this.currentLevelIndex = 0;
@@ -135,6 +149,7 @@ export class Game {
       moved: false
     };
 
+    this._resizeObserver = null;
     this._onResize = () => this.handleResize();
     this._onOrientationChange = () => setTimeout(() => this.handleResize(), 120);
     this._onVisibilityChange = () => {
@@ -157,6 +172,13 @@ export class Game {
     window.addEventListener('orientationchange', this._onOrientationChange);
     document.addEventListener('visibilitychange', this._onVisibilityChange);
 
+    if (typeof ResizeObserver !== 'undefined' && this.canvas.parentElement) {
+      this._resizeObserver = new ResizeObserver(() => this.handleResize());
+      this._resizeObserver.observe(this.canvas.parentElement);
+    }
+
+    this.update(0);
+    this.render();
     this.lastTimestamp = performance.now();
     this.rafId = requestAnimationFrame((ts) => this.loop(ts));
   }
@@ -168,6 +190,10 @@ export class Game {
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
+    }
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
     }
     this.controls.detach();
     window.removeEventListener('resize', this._onResize);
@@ -512,9 +538,11 @@ export class Game {
     const parent = this.canvas.parentElement;
     if (!parent) return;
     const rect = parent.getBoundingClientRect();
+    const rawW = rect.width > 16 ? rect.width : window.innerWidth || 1200;
+    const rawH = rect.height > 16 ? rect.height : Math.max(320, (window.innerHeight || 720) - 110);
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.width = Math.max(1, Math.floor(rect.width));
-    this.height = Math.max(1, Math.floor(rect.height));
+    this.width = Math.max(1, Math.floor(rawW));
+    this.height = Math.max(1, Math.floor(rawH));
 
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
@@ -535,18 +563,40 @@ export class Game {
   }
 
   /**
-   * Main requestAnimationFrame loop with clamped delta-time step.
+   * Main requestAnimationFrame loop with clamped delta-time step and error guard.
    * @param {number} timestamp
    */
   loop(timestamp) {
-    const rawDt = (timestamp - this.lastTimestamp) / 1000;
-    const dt = Math.max(0, Math.min(rawDt, 0.05));
-    this.lastTimestamp = timestamp;
+    try {
+      if (this.width <= 16 || this.height <= 16) {
+        this.handleResize();
+      }
+      const rawDt = (timestamp - this.lastTimestamp) / 1000;
+      const dt = Math.max(0, Math.min(rawDt, 0.05));
+      this.lastTimestamp = timestamp;
 
-    this.update(dt);
-    this.render();
+      this.update(dt);
+      this.render();
 
-    this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+      this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+    } catch (err) {
+      this._reportFatalError(err);
+    }
+  }
+
+  _reportFatalError(err) {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    const msg = err?.message || String(err);
+    if (typeof window !== 'undefined' && typeof window.__showFresnelError === 'function') {
+      window.__showFresnelError(
+        'Runtime Rendering Error',
+        msg,
+        'Reload the page or inspect browser console for details.'
+      );
+    }
   }
 
   /**
@@ -1583,10 +1633,31 @@ export class Game {
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  window.addEventListener('DOMContentLoaded', () => {
-    const canvas = document.getElementById('game-canvas');
-    if (!canvas) return;
-    const game = new Game(canvas);
-    game.init();
-  });
+  const bootFresnelCapstan = () => {
+    if (window.__fresnelGameBooted) return;
+    try {
+      const canvas = document.getElementById('game-canvas');
+      if (!canvas) {
+        throw new Error('Required <canvas id="game-canvas"> element was not found.');
+      }
+      const game = new Game(canvas);
+      game.init();
+      window.__fresnelGameBooted = true;
+      window.__fresnelGame = game;
+    } catch (err) {
+      if (typeof window.__showFresnelError === 'function') {
+        window.__showFresnelError(
+          'Game Initialization Failed',
+          err?.message || String(err),
+          'Verify all script files are served over HTTP and open DevTools console for details.'
+        );
+      }
+    }
+  };
+
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', bootFresnelCapstan, { once: true });
+  } else {
+    bootFresnelCapstan();
+  }
 }
