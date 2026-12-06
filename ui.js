@@ -123,6 +123,7 @@ export class GameUI {
     this.levelEl = document.getElementById('hud-level');
     this.currentEl = document.getElementById('hud-current');
     this.fogEl = document.getElementById('hud-fog');
+    this.energyEl = document.getElementById('hud-energy');
     this.statusEl = document.getElementById('hud-status');
     this.hintEl = document.getElementById('hud-hint');
     this.overlayEl = document.getElementById('ui-overlay');
@@ -194,6 +195,9 @@ export class GameUI {
     this.pauseMenuBtn = document.getElementById('btn-pause-menu');
 
     // Level Complete controls
+    this.completeCardEl = document.getElementById('complete-card');
+    this.completeKickerEl = document.getElementById('complete-kicker');
+    this.victoryCrestEl = document.getElementById('victory-crest');
     this.completeTitleEl = document.getElementById('complete-title');
     this.completeSubtitleEl = document.getElementById('complete-subtitle');
     this.completeNextBtn = document.getElementById('btn-complete-next');
@@ -255,7 +259,11 @@ export class GameUI {
   /**
    * Complete the currently active level, unlock the next level, and open the completion screen.
    */
-  completeCurrentLevel() {
+  /**
+   * Complete the currently active level, unlock the next level, and open the completion screen.
+   * @param {{ timeRemaining?: number | null, energyRemaining?: number | null } | null} [stats]
+   */
+  completeCurrentLevel(stats = null) {
     const level = this.levels[this.currentLevelIndex];
     if (!level) return;
 
@@ -267,16 +275,41 @@ export class GameUI {
 
     this._saveProgress();
     this._renderLevelCards();
-    this.sound?.playComplete();
 
     const hasNext = this.currentLevelIndex + 1 < this.levels.length;
     const nextLevel = hasNext ? this.levels[this.currentLevelIndex + 1] : null;
+    const isFinalVictory = Boolean(level.isFinal || !hasNext);
+
+    if (isFinalVictory) {
+      this.sound?.playFinalVictory?.();
+    } else {
+      this.sound?.playComplete();
+    }
+
+    this.completeCardEl?.classList.toggle('complete-card--victory', isFinalVictory);
+    this.victoryCrestEl?.classList.toggle('is-hidden', !isFinalVictory);
+    if (this.completeKickerEl) {
+      this.completeKickerEl.textContent = isFinalVictory ? 'GRAND HARBOR MASTER' : 'SECTOR SECURED';
+    }
 
     if (this.completeTitleEl) {
-      this.completeTitleEl.textContent = `Level ${level.number} Completed`;
+      this.completeTitleEl.textContent = isFinalVictory
+        ? 'Ultimate Beacon Master!'
+        : `Level ${level.number} Completed`;
     }
     if (this.completeSubtitleEl) {
-      if (newlyUnlockedIndex !== null && nextLevel) {
+      if (isFinalVictory) {
+        const extras = [];
+        if (typeof stats?.timeRemaining === 'number') {
+          extras.push(`${Math.max(0, Math.ceil(stats.timeRemaining))}s remaining`);
+        }
+        if (typeof stats?.energyRemaining === 'number') {
+          extras.push(`${Math.max(0, Math.round(stats.energyRemaining))}% energy left`);
+        }
+        const suffix = extras.length > 0 ? ` (${extras.join(' • ')})` : '';
+        this.completeSubtitleEl.textContent =
+          `All three heavy barges safely moored across Sector G1167!${suffix}`;
+      } else if (newlyUnlockedIndex !== null && nextLevel) {
         this.completeSubtitleEl.textContent =
           `${level.name} cleared! Level ${nextLevel.number}: ${nextLevel.name} is now unlocked.`;
       } else if (nextLevel) {
@@ -335,6 +368,9 @@ export class GameUI {
     if (!isPlaying) {
       this.tutorialBannerEl?.classList.add('is-hidden');
       this.bargeProgressPanelEl?.classList.add('is-hidden');
+    }
+    if (!inSession) {
+      this.energyEl?.classList.add('is-hidden');
     }
 
     if (this.hudPauseBtn) {
@@ -434,6 +470,28 @@ export class GameUI {
     this.fogEl.classList.remove('hud-pill--warn', 'hud-pill--danger');
     if (severity === 'warn') this.fogEl.classList.add('hud-pill--warn');
     else if (severity === 'danger') this.fogEl.classList.add('hud-pill--danger');
+  }
+
+  /**
+   * Update the HUD limited operating energy pill for Level 5.
+   * @param {number | null} remaining
+   * @param {number | null} limit
+   */
+  updateEnergy(remaining = null, limit = null) {
+    if (!this.energyEl) return;
+    if (typeof remaining !== 'number' || typeof limit !== 'number' || limit <= 0 || this.activeScreen === 'menu') {
+      this.energyEl.classList.add('is-hidden');
+      return;
+    }
+
+    const pct = Math.max(0, Math.min(100, (remaining / limit) * 100));
+    this.energyEl.classList.remove('is-hidden', 'hud-pill--warn', 'hud-pill--danger');
+    this.energyEl.textContent = `Energy: ${Math.round(pct)}%`;
+    if (pct <= 15) {
+      this.energyEl.classList.add('hud-pill--danger');
+    } else if (pct <= 35) {
+      this.energyEl.classList.add('hud-pill--warn');
+    }
   }
 
   /**

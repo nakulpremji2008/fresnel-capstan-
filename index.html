@@ -18,6 +18,7 @@
         <span id="hud-level" class="hud-pill">Level 1: Basic Capstan Training</span>
         <span id="hud-current" class="hud-pill">Tide: Steady</span>
         <span id="hud-fog" class="hud-pill">Fog: Clear Skies</span>
+        <span id="hud-energy" class="hud-pill hud-pill--energy is-hidden">Energy: 100%</span>
         <span id="hud-status" class="hud-pill hud-pill--active">Main Menu</span>
         <button
           id="btn-hud-complete"
@@ -236,8 +237,12 @@
           aria-labelledby="complete-title"
           hidden
         >
-          <div class="menu-card complete-card">
-            <p class="menu-kicker">SECTOR SECURED</p>
+          <div id="complete-card" class="menu-card complete-card">
+            <div id="victory-crest" class="victory-crest is-hidden" aria-hidden="true">
+              <span class="victory-ring"></span>
+              <span class="victory-core"></span>
+            </div>
+            <p id="complete-kicker" class="menu-kicker">SECTOR SECURED</p>
             <h2 id="complete-title" class="panel-title">Level Completed</h2>
             <p id="complete-subtitle" class="menu-subtitle">
               Next harbor sector unlocked.

@@ -125,6 +125,21 @@ export class SoundManager {
     this._tone({ freq: 92, endFreq: 42, duration: 0.52, gain: 0.05, type: 'sawtooth' });
   }
 
+  /**
+   * Play an ascending 5-note grand maritime fanfare when mastering the final level.
+   */
+  playFinalVictory() {
+    if (!this.enabled) return;
+    const notes = [440, 554.37, 659.25, 880, 1108.73];
+    notes.forEach((freq, idx) => {
+      setTimeout(() => {
+        if (this.enabled) {
+          this._tone({ freq, endFreq: freq * 1.02, duration: 0.24 + idx * 0.04, gain: 0.055, type: 'sine' });
+        }
+      }, idx * 95);
+    });
+  }
+
   _ensureContext() {
     if (this.ctx || typeof window === 'undefined') return this.ctx;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -184,6 +199,12 @@ export class EffectsLayer {
       branchPts: [],
       strikeTriggered: false
     };
+    this._victory = {
+      active: false,
+      elapsed: 0,
+      burstTimer: 0,
+      particles: []
+    };
   }
 
   /**
@@ -217,6 +238,97 @@ export class EffectsLayer {
     }
 
     this._updateStorm(dt, level);
+    this._updateFinalVictory(dt, level);
+  }
+
+  /**
+   * Start the harbor-wide Fresnel firework & beacon celebration upon winning the final level.
+   * @param {object} level
+   * @param {Array<object>} [barges]
+   */
+  startFinalVictoryAnimation(level, barges = []) {
+    this._victory.active = true;
+    this._victory.elapsed = 0;
+    this._victory.burstTimer = 0.4;
+    this._victory.particles = [];
+
+    const anchors = [
+      { x: level?.lighthouse?.x ?? 160, y: level?.lighthouse?.y ?? 160, color: '#fde047' },
+      ...barges.map((b, i) => ({
+        x: b.x,
+        y: b.y,
+        color: i === 0 ? '#f6c95d' : i === 1 ? '#5eead4' : '#38bdf8'
+      }))
+    ];
+    for (const pt of anchors) {
+      this._spawnVictoryBurst(pt.x, pt.y, pt.color, 18);
+    }
+  }
+
+  /**
+   * Stop the final victory canvas animation cleanly when leaving or restarting.
+   */
+  stopFinalVictoryAnimation() {
+    this._victory.active = false;
+    this._victory.elapsed = 0;
+    this._victory.particles = [];
+  }
+
+  _spawnVictoryBurst(cx, cy, color = '#f6c95d', count = 16) {
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + (i % 3) * 0.08;
+      const spd = 48 + (i % 5) * 26;
+      this._victory.particles.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 16,
+        life: 0,
+        maxLife: 1.4 + (i % 4) * 0.25,
+        size: 2.2 + (i % 3) * 0.9,
+        color
+      });
+    }
+  }
+
+  _updateFinalVictory(dt, level) {
+    if (!this._victory.active) return;
+    this._victory.elapsed += dt;
+    this._victory.burstTimer -= dt;
+
+    if (this._victory.burstTimer <= 0) {
+      this._victory.burstTimer = 0.85;
+      const berths = getAllBerths(level?.harbor);
+      const idx = Math.floor(this._victory.elapsed * 2) % Math.max(1, berths.length + 1);
+      if (idx < berths.length) {
+        const b = berths[idx];
+        this._spawnVictoryBurst(
+          b.x + b.width * 0.5,
+          b.y + b.height * 0.5,
+          b.color ?? '#5eead4',
+          16
+        );
+      } else {
+        this._spawnVictoryBurst(
+          level?.lighthouse?.x ?? 160,
+          level?.lighthouse?.y ?? 160,
+          '#fde047',
+          20
+        );
+      }
+    }
+
+    const alive = [];
+    for (const p of this._victory.particles) {
+      p.life += dt;
+      if (p.life >= p.maxLife) continue;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= Math.exp(-1.1 * dt);
+      p.vy += 22 * dt;
+      alive.push(p);
+    }
+    this._victory.particles = alive;
   }
 
   /**
@@ -1625,6 +1737,75 @@ export class EffectsLayer {
         drawPolyline(br, 1.5, `rgba(224, 242, 254, ${(alpha * 0.72).toFixed(3)})`);
       }
       ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Render synchronized celebratory lighthouse/capstan prism beams, glowing berth rings,
+   * and golden/turquoise firework particles for the final Level 5 victory animation.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ left: number, top: number, right: number, bottom: number }} bounds
+   * @param {object} level
+   * @param {Array<object>} [capstans]
+   * @param {Array<object>} [barges]
+   */
+  renderFinalVictoryAnimation(ctx, bounds, level, capstans = [], barges = []) {
+    if (!this._victory.active) return;
+
+    const t = this._victory.elapsed;
+    const { left, top, right, bottom } = bounds;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    // 1. Radiant golden-turquoise victory aura wash across harbor waters
+    const cx = (left + right) * 0.5;
+    const cy = (top + bottom) * 0.5;
+    const pulse = 0.12 + 0.05 * Math.sin(t * 2.8);
+    const aura = ctx.createRadialGradient(cx, cy, 40, cx, cy, Math.hypot(right - left, bottom - top) * 0.55);
+    aura.addColorStop(0, `rgba(253, 224, 71, ${(pulse * 0.85).toFixed(3)})`);
+    aura.addColorStop(0.55, `rgba(94, 234, 212, ${(pulse * 0.55).toFixed(3)})`);
+    aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(left, top, right - left, bottom - top);
+
+    // 2. Synchronized fanfare sweep beams radiating from lighthouse & every capstan node
+    const lh = level?.lighthouse;
+    if (lh) {
+      for (let i = 0; i < 4; i++) {
+        const angle = t * 0.85 + (i * Math.PI) / 2;
+        const color = i % 2 === 0 ? 'rgba(253, 224, 71, 0.24)' : 'rgba(94, 234, 212, 0.2)';
+        this._renderBeamCone(ctx, lh.x, lh.y, lh.beamRange * 1.15, angle, 0.14, color, 'rgba(253, 224, 71, 0.04)');
+      }
+    }
+    for (const c of capstans) {
+      const sweep = t * 1.3 + c.x * 0.01;
+      this._renderBeamCone(ctx, c.x, c.y, (c.beamRange ?? 320) * 1.25, sweep, 0.22, 'rgba(253, 224, 71, 0.22)', 'rgba(94, 234, 212, 0.06)');
+    }
+
+    // 3. Ascending celebration halo rings around moored barges & berths
+    for (const barge of barges) {
+      for (let rIdx = 0; rIdx < 2; rIdx++) {
+        const phase = (t * 0.8 + rIdx * 0.5) % 1;
+        const ringR = 36 + phase * 58;
+        const alpha = (1 - phase) * 0.65;
+        ctx.beginPath();
+        ctx.arc(barge.x, barge.y, ringR, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(94, 234, 212, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+      }
+    }
+
+    // 4. Shimmering starburst flare particles
+    for (const p of this._victory.particles) {
+      const alpha = Math.max(0, 1 - p.life / p.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.restore();

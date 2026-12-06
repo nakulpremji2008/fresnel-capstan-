@@ -108,6 +108,11 @@ body {
   background: rgba(76, 29, 36, 0.55);
 }
 
+.hud-pill--energy {
+  color: var(--accent-prism);
+  border-color: rgba(94, 234, 212, 0.45);
+}
+
 .menu-kicker--danger {
   color: #fb7185;
 }
@@ -661,6 +666,56 @@ body {
 .complete-card,
 .pause-card {
   max-width: 420px;
+}
+
+.complete-card--victory {
+  max-width: 460px;
+  border-color: rgba(246, 201, 93, 0.58);
+  background: rgba(7, 19, 30, 0.78);
+  box-shadow: 0 0 42px rgba(246, 201, 93, 0.28), 0 18px 40px rgba(2, 8, 16, 0.7);
+}
+
+.complete-card--victory .menu-kicker {
+  color: var(--accent-beam);
+  letter-spacing: 0.16em;
+}
+
+.victory-crest {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 0.65rem;
+  display: grid;
+  place-items: center;
+}
+
+.victory-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(246, 201, 93, 0.75);
+  box-shadow: 0 0 18px rgba(94, 234, 212, 0.45);
+  animation: victorySpin 6s linear infinite;
+}
+
+.victory-core {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbeb 0%, #f6c95d 55%, #5eead4 100%);
+  box-shadow: 0 0 22px rgba(253, 224, 71, 0.85);
+  animation: victoryPulse 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes victorySpin {
+  from { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) scale(1.06); }
+  to { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes victoryPulse {
+  from { transform: scale(0.92); opacity: 0.88; }
+  to { transform: scale(1.14); opacity: 1; }
 }
 
 /* In-Game Capstan Control Dock */

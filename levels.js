@@ -1007,13 +1007,21 @@ export const LEVELS = [
     number: 5,
     name: 'Ultimate Beacon Master',
     difficulty: 'Master',
-    description: 'Synchronize three prism capstans through treacherous reefs and gale-force surges.',
+    isFinal: true,
+    description: 'Command a full harbor network to moor three heavy barges into assigned slips before time and operating energy run out.',
+    timeLimit: 150,
+    deadlineLabel: 'Master Timer',
+    energyLimit: 100,
+    sharedCapacity: {
+      maxLoad: 110,
+      minScale: 0.22
+    },
     worldSize: { width: 1200, height: 720 },
-    weather: { waveAmp: 1.55, fogAlpha: 0.2 },
+    weather: { waveAmp: 1.65, fogAlpha: 0.2 },
     fog: {
       enabled: true,
-      intensity: 0.9,
-      ambientHaze: 0.22,
+      intensity: 0.84,
+      ambientHaze: 0.2,
       summary: 'Refraction Gale Fog',
       bands: [
         { x0: 890, y0: 380, width: 380, height: 520, vx: -48, vy: 16, angle: 0.28, density: 1.0, waveAmp: 22, waveFreq: 0.85, phase: 0.5 },
@@ -1059,29 +1067,70 @@ export const LEVELS = [
       baseRadius: 44,
       towerRadius: 26,
       beamAngle: 0.1,
-      beamSpeed: 0.48,
-      beamRange: 960,
-      beamSpread: 0.17
+      beamSpeed: 0.5,
+      beamRange: 980,
+      beamSpread: 0.18
     },
 
     harbor: {
-      quayWall: { x: 1018, y: 205, width: 52, height: 350 },
+      quayWall: { x: 1018, y: 125, width: 54, height: 505 },
       docks: [
-        { x: 852, y: 245, width: 176, height: 36, orientation: 'horizontal' },
-        { x: 842, y: 485, width: 186, height: 38, orientation: 'horizontal' }
+        { x: 842, y: 132, width: 184, height: 28, orientation: 'horizontal' },
+        { x: 842, y: 294, width: 184, height: 26, orientation: 'horizontal' },
+        { x: 842, y: 448, width: 184, height: 26, orientation: 'horizontal' },
+        { x: 842, y: 604, width: 184, height: 28, orientation: 'horizontal' }
       ],
-      berthZone: { x: 840, y: 308, width: 168, height: 150, label: 'BERTH 05' },
+      berths: [
+        {
+          id: 'berth-5n',
+          assignedBargeId: 'barge-titan',
+          x: 844,
+          y: 166,
+          width: 166,
+          height: 122,
+          label: 'BERTH 05-N',
+          color: '#f6c95d'
+        },
+        {
+          id: 'berth-5c',
+          assignedBargeId: 'barge-sovereign',
+          x: 844,
+          y: 326,
+          width: 166,
+          height: 116,
+          label: 'BERTH 05-C',
+          color: '#5eead4'
+        },
+        {
+          id: 'berth-5s',
+          assignedBargeId: 'barge-prism',
+          x: 844,
+          y: 480,
+          width: 166,
+          height: 118,
+          label: 'BERTH 05-S',
+          color: '#38bdf8'
+        }
+      ],
       bollards: [
-        { x: 870, y: 263 },
-        { x: 960, y: 263 },
-        { x: 862, y: 504 },
-        { x: 960, y: 504 }
+        { x: 868, y: 146 },
+        { x: 966, y: 146 },
+        { x: 868, y: 307 },
+        { x: 966, y: 307 },
+        { x: 868, y: 461 },
+        { x: 966, y: 461 },
+        { x: 868, y: 618 },
+        { x: 966, y: 618 }
       ],
       lanterns: [
-        { x: 862, y: 250 },
-        { x: 996, y: 250 },
-        { x: 854, y: 518 },
-        { x: 996, y: 518 }
+        { x: 856, y: 142 },
+        { x: 996, y: 142 },
+        { x: 856, y: 307 },
+        { x: 996, y: 307 },
+        { x: 856, y: 461 },
+        { x: 996, y: 461 },
+        { x: 856, y: 620 },
+        { x: 996, y: 620 }
       ]
     },
 
@@ -1089,74 +1138,116 @@ export const LEVELS = [
       {
         id: 'capstan-west',
         label: 'Node E1',
-        x: 310,
-        y: 465,
+        x: 315,
+        y: 505,
         radius: 26,
         angle: -0.35,
         spinSpeed: 0,
         nodeMode: 'multi-node',
         attachmentCount: 4,
         ratchetDirection: 1,
+        pullPower: 1.25,
         chainMode: 'haul',
-        beamSpread: 0.15,
-        beamRange: 300,
+        repositionable: true,
+        beamSpread: 0.16,
+        beamRange: 320,
         prismColor: '#f6c95d'
       },
       {
         id: 'capstan-center',
         label: 'Node E2',
         x: 545,
-        y: 315,
-        radius: 30,
+        y: 345,
+        radius: 29,
         angle: 0.55,
         spinSpeed: 0,
         nodeMode: 'multi-node',
         attachmentCount: 4,
         ratchetDirection: -1,
+        pullPower: 1.3,
         chainMode: 'haul',
-        beamSpread: 0.16,
-        beamRange: 350,
+        repositionable: true,
+        beamSpread: 0.17,
+        beamRange: 360,
         prismColor: '#5eead4'
       },
       {
         id: 'capstan-east',
         label: 'Node E3',
-        x: 695,
-        y: 515,
+        x: 745,
+        y: 235,
         radius: 27,
         angle: -1.1,
         spinSpeed: 0,
         nodeMode: 'multi-node',
         attachmentCount: 4,
         ratchetDirection: 1,
+        pullPower: 1.35,
         chainMode: 'haul',
-        beamSpread: 0.15,
-        beamRange: 300,
-        prismColor: '#5eead4'
+        repositionable: true,
+        beamSpread: 0.16,
+        beamRange: 340,
+        prismColor: '#f6c95d'
+      },
+      {
+        id: 'capstan-south',
+        label: 'Node E4',
+        x: 735,
+        y: 545,
+        radius: 27,
+        angle: -0.8,
+        spinSpeed: 0,
+        nodeMode: 'multi-node',
+        attachmentCount: 4,
+        ratchetDirection: 1,
+        pullPower: 1.35,
+        chainMode: 'haul',
+        repositionable: true,
+        beamSpread: 0.16,
+        beamRange: 340,
+        prismColor: '#38bdf8'
       }
     ],
 
     barges: [
       {
         id: 'barge-titan',
+        targetBerthId: 'berth-5n',
         name: 'MV VANGUARD',
-        x: 725,
-        y: 255,
-        angle: -0.1,
-        length: 124,
-        width: 52,
+        x: 425,
+        y: 205,
+        angle: 0.08,
+        length: 120,
+        width: 48,
+        mass: 2.35,
         hullColor: '#23455c',
-        trimColor: '#d97706',
+        trimColor: '#f6c95d',
+        cargoStyle: 'containers'
+      },
+      {
+        id: 'barge-sovereign',
+        targetBerthId: 'berth-5c',
+        name: 'MV SOVEREIGN',
+        x: 355,
+        y: 382,
+        angle: 0.02,
+        length: 124,
+        width: 50,
+        mass: 2.5,
+        hullColor: '#1a4254',
+        trimColor: '#5eead4',
         cargoStyle: 'containers'
       },
       {
         id: 'barge-prism',
+        targetBerthId: 'berth-5s',
         name: 'MV BEACON',
-        x: 475,
-        y: 525,
-        angle: 0.22,
+        x: 465,
+        y: 552,
+        angle: -0.06,
         length: 116,
         width: 48,
+        mass: 2.2,
         hullColor: '#1f3d52',
         trimColor: '#38bdf8',
         cargoStyle: 'crates'
@@ -1164,8 +1255,72 @@ export const LEVELS = [
     ],
 
     buoys: [
-      { id: 'buoy-outer-1', x: 435, y: 155, radius: 13 },
-      { id: 'buoy-outer-2', x: 875, y: 605, radius: 13 }
+      { id: 'buoy-outer-1', x: 585, y: 118, radius: 13 },
+      { id: 'buoy-mid', x: 645, y: 382, radius: 13 },
+      { id: 'buoy-outer-2', x: 565, y: 655, radius: 13 }
+    ],
+
+    floatingObstacles: [
+      {
+        id: 'float-5a',
+        subtype: 'timber-raft',
+        label: 'DRIFT TIMBER',
+        x: 615,
+        y: 195,
+        radius: 20,
+        patrolAmpX: 28,
+        patrolAmpY: 24,
+        patrolFreq: 0.58,
+        phase: 0.2
+      },
+      {
+        id: 'float-5b',
+        subtype: 'storm-buoy',
+        label: 'ROGUE BUOY',
+        x: 525,
+        y: 445,
+        radius: 18,
+        patrolAmpX: 26,
+        patrolAmpY: 28,
+        patrolFreq: 0.64,
+        phase: 1.5
+      },
+      {
+        id: 'float-5c',
+        subtype: 'debris-hulk',
+        label: 'REEF HULK',
+        x: 725,
+        y: 385,
+        radius: 22,
+        patrolAmpX: 22,
+        patrolAmpY: 30,
+        patrolFreq: 0.5,
+        phase: 2.8
+      },
+      {
+        id: 'float-5d',
+        subtype: 'storm-buoy',
+        label: 'ADRIFT BELL',
+        x: 640,
+        y: 558,
+        radius: 18,
+        patrolAmpX: 28,
+        patrolAmpY: 22,
+        patrolFreq: 0.6,
+        phase: 4.1
+      },
+      {
+        id: 'float-5e',
+        subtype: 'timber-raft',
+        label: 'GALE RAFT',
+        x: 440,
+        y: 285,
+        radius: 19,
+        patrolAmpX: 24,
+        patrolAmpY: 24,
+        patrolFreq: 0.54,
+        phase: 5.0
+      }
     ],
 
     chains: [
@@ -1176,82 +1331,86 @@ export const LEVELS = [
       },
       {
         from: { type: 'bargeBow', id: 'barge-prism' },
-        to: { type: 'capstan', id: 'capstan-east', slot: 2 },
+        to: { type: 'capstan', id: 'capstan-south', slot: 0 },
         sag: 18
       },
       {
         from: { type: 'capstan', id: 'capstan-center', slot: 0 },
-        to: { type: 'bargeStern', id: 'barge-titan' },
+        to: { type: 'bargeBow', id: 'barge-sovereign' },
         sag: 22
       },
       {
-        from: { type: 'capstan', id: 'capstan-center', slot: 3 },
-        to: { type: 'buoy', id: 'buoy-outer-1' },
-        sag: 26
+        from: { type: 'capstan', id: 'capstan-east', slot: 0 },
+        to: { type: 'bargeBow', id: 'barge-titan' },
+        sag: 22
       },
       {
-        from: { type: 'capstan', id: 'capstan-east', slot: 0 },
-        to: { type: 'buoy', id: 'buoy-outer-2' },
+        from: { type: 'capstan', id: 'capstan-center', slot: 2 },
+        to: { type: 'buoy', id: 'buoy-mid' },
+        sag: 24
+      },
+      {
+        from: { type: 'capstan', id: 'capstan-east', slot: 2 },
+        to: { type: 'buoy', id: 'buoy-outer-1' },
         sag: 24
       }
     ],
 
-    currentSummary: 'Gale Multi-Currents',
+    currentSummary: 'Opposing Gale Multi-Currents',
     currents: [
       {
         id: 'current-gale-north',
-        label: 'GALE 5.5 KT',
+        label: 'N: ENE SURGE 5.4 KT',
         pattern: 'surge',
-        frequency: 0.95,
+        frequency: 0.92,
         phase: 0,
         points: [
-          { x: 365, y: 210 },
-          { x: 555, y: 235 },
-          { x: 735, y: 262 },
-          { x: 905, y: 292 }
+          { x: 345, y: 175 },
+          { x: 545, y: 195 },
+          { x: 745, y: 215 },
+          { x: 920, y: 228 }
         ],
-        width: 105,
-        speed: 64
+        width: 100,
+        speed: 58
       },
       {
         id: 'current-gale-center',
-        label: 'REVERSING 4.2 KT',
+        label: 'C: CROSS-RIP 4.6 KT',
         pattern: 'alternating',
-        frequency: 0.55,
-        phase: 0.8,
+        frequency: 0.58,
+        phase: 0.9,
         points: [
-          { x: 410, y: 412 },
-          { x: 585, y: 382 },
-          { x: 765, y: 392 }
+          { x: 790, y: 340 },
+          { x: 605, y: 382 },
+          { x: 425, y: 418 }
         ],
-        width: 94,
+        width: 96,
         speed: 52
       },
       {
         id: 'current-gale-south',
-        label: 'GALE 5.8 KT',
+        label: 'S: WSW EBB 5.8 KT',
         pattern: 'pulsing',
-        frequency: 1.05,
+        frequency: 1.0,
         phase: 1.2,
         points: [
-          { x: 235, y: 540 },
-          { x: 455, y: 525 },
-          { x: 675, y: 532 },
-          { x: 895, y: 562 }
+          { x: 905, y: 558 },
+          { x: 675, y: 548 },
+          { x: 455, y: 540 },
+          { x: 245, y: 545 }
         ],
-        width: 110,
-        speed: 68
+        width: 106,
+        speed: 62
       }
     ],
 
     rocks: [
-      { x: 385, y: 255, radius: 24, seed: 203 },
-      { x: 642, y: 385, radius: 28, seed: 211 },
-      { x: 682, y: 405, radius: 17, seed: 223 },
+      { x: 355, y: 122, radius: 22, seed: 203 },
+      { x: 625, y: 292, radius: 22, seed: 211 },
       { x: 135, y: 465, radius: 33, seed: 239 },
-      { x: 255, y: 585, radius: 26, seed: 251 },
-      { x: 815, y: 128, radius: 24, seed: 263 },
-      { x: 555, y: 635, radius: 25, seed: 277 }
+      { x: 255, y: 615, radius: 26, seed: 251 },
+      { x: 775, y: 118, radius: 22, seed: 263 },
+      { x: 485, y: 655, radius: 24, seed: 277 }
     ]
   }
 ];

@@ -108,6 +108,8 @@ export class Game {
     this.levelCompleted = false;
     this.levelFailed = false;
     this.fogTimeRemaining = null;
+    this.energyLimit = null;
+    this.energyRemaining = null;
     this.tutorial = {
       active: false,
       dismissed: false,
@@ -176,11 +178,20 @@ export class Game {
     if (syncUI) {
       this.ui.showScreen(nextState, { silent });
     }
+    if (nextState === GAME_STATES.COMPLETED && this.level?.isFinal) {
+      this.effects.startFinalVictoryAnimation(this.level, this.barges);
+    } else if (nextState !== GAME_STATES.COMPLETED) {
+      this.effects.stopFinalVictoryAnimation();
+    }
     if (nextState === GAME_STATES.PLAYING) {
       this._syncCapstanDock();
       this._syncTutorialUI();
+      this.ui.updateEnergy(this.energyRemaining, this.energyLimit);
     } else {
       this.ui.updateTutorialBanner(null);
+      if (nextState !== GAME_STATES.PAUSED) {
+        this.ui.updateEnergy(null, null);
+      }
     }
   }
 
@@ -249,7 +260,10 @@ export class Game {
           ? this.level.fogDeadline
           : null;
     this.fogTimeRemaining = rawLimit;
+    this.energyLimit = typeof this.level.energyLimit === 'number' ? this.level.energyLimit : null;
+    this.energyRemaining = this.energyLimit;
     this._collisionAudioCooldown = 0;
+    this.effects.stopFinalVictoryAnimation();
     this.collisions = [];
     this.connectMode = false;
     this.entityMap.clear();
@@ -318,6 +332,7 @@ export class Game {
     const deadlineLabel = this.level.deadlineLabel ?? 'Fog Deadline';
     const initialWind = sampleStormWind(this.level.wind, 0);
     this.ui.setFogSeverity('normal');
+    this.ui.updateEnergy(this.energyRemaining, this.energyLimit);
     this.ui.setStatus({
       level: `Level ${this.level.number ?? '1'}: ${this.level.name}`,
       current: initialWind.enabled
@@ -585,6 +600,28 @@ export class Game {
       this._updateTutorial();
       this._checkBerthWinCondition(dt);
 
+      if (this.energyRemaining !== null && !this.levelCompleted && !this.levelFailed) {
+        let activeLoad = 0;
+        for (const ch of this.chains) {
+          if ((ch.from?.type === 'capstan' || ch.to?.type === 'capstan') && (ch.tension ?? 0) > 0.08) {
+            activeLoad += ch.tension;
+          }
+        }
+        const overloadMult = this.physics.sharedCapacityState?.overloaded ? 1.45 : 0.45;
+        this.energyRemaining = Math.max(0, this.energyRemaining - activeLoad * overloadMult * dt);
+        this.ui.updateEnergy(this.energyRemaining, this.energyLimit);
+
+        if (this.energyRemaining <= 0) {
+          this.levelFailed = true;
+          this.sound.playFailed();
+          this.setState(GAME_STATES.FAILED, { syncUI: false });
+          this.ui.failCurrentLevel(
+            'Operating energy was exhausted before all three barges moored in their assigned slips.',
+            'Operating Energy Exhausted'
+          );
+        }
+      }
+
       if (this.fogTimeRemaining !== null && !this.levelCompleted && !this.levelFailed) {
         this.fogTimeRemaining = Math.max(0, this.fogTimeRemaining - dt);
         if (this.fogTimeRemaining <= 0) {
@@ -593,7 +630,9 @@ export class Game {
           this.setState(GAME_STATES.FAILED, { syncUI: false });
           const reason = this.level.storm?.enabled
             ? 'The storm overwhelmed the harbor channel before the barge reached BERTH 04.'
-            : 'Sea fog closed over the harbor channel before docking completed.';
+            : this.level.isFinal
+              ? 'The master harbor timer expired before all three barges moored.'
+              : 'Sea fog closed over the harbor channel before docking completed.';
           this.ui.failCurrentLevel(reason);
         }
       }
@@ -720,6 +759,9 @@ export class Game {
     // 12. Animated storm clouds, wind rain squalls & lightning bolts (Level 4+)
     this.effects.renderStormEffects(ctx, viewBounds, this.level);
 
+    // 13. Final Level 5 Victory Celebration Lightshow
+    this.effects.renderFinalVictoryAnimation(ctx, viewBounds, this.level, this.capstans, this.barges);
+
     ctx.restore();
 
     // 10. Screen-space twilight vignette & subtle pointer reticle
@@ -746,6 +788,14 @@ export class Game {
 
     if (res.ticked) {
       this.sound.playRatchetClick();
+    }
+
+    if (this.energyRemaining !== null && !this.levelCompleted && !this.levelFailed) {
+      const overloadPenalty = this.physics.sharedCapacityState?.overloaded ? 1.55 : 1.0;
+      const energyCost =
+        Math.abs(res.appliedDelta) * (0.28 + capstan.currentTension * 0.52) * overloadPenalty;
+      this.energyRemaining = Math.max(0, this.energyRemaining - energyCost);
+      this.ui.updateEnergy(this.energyRemaining, this.energyLimit);
     }
 
     if (this.tutorial.active && capstan.id === (this.capstans[0]?.id ?? '')) {
@@ -1012,7 +1062,10 @@ export class Game {
       if (this.berthHoldTimer >= this.berthHoldDuration) {
         this.levelCompleted = true;
         this.berthHoldTimer = this.berthHoldDuration;
-        this.ui.completeCurrentLevel();
+        this.ui.completeCurrentLevel({
+          timeRemaining: this.fogTimeRemaining,
+          energyRemaining: this.energyRemaining
+        });
       }
     } else if (this.berthHoldTimer > 0) {
       this.berthHoldTimer = Math.max(0, this.berthHoldTimer - dt * 0.6);
