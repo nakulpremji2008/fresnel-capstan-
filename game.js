@@ -2,6 +2,7 @@ import {
   PhysicsWorld,
   RockObstacle,
   AnchorBuoy,
+  FloatingObstacle,
   AnchorChain,
   resolveChainEndpoint,
   computeTargetVisibility,
@@ -9,7 +10,8 @@ import {
   normalizeAngle,
   getAllBerths,
   getAssignedBerth,
-  areAllBargesDocked
+  areAllBargesDocked,
+  sampleStormWind
 } from './physics.js';
 import { LEVELS, getLevel } from './levels.js';
 import { Controls } from './controls.js';
@@ -91,10 +93,12 @@ export class Game {
     this.barges = [];
     this.rocks = [];
     this.buoys = [];
+    this.floatingObstacles = [];
     this.chains = [];
     this.entities = [];
     this.entityMap = new Map();
     this.collisions = [];
+    this._collisionAudioCooldown = 0;
 
     // Capstan selection, chain-link mode & drag interaction state
     this.selectedCapstan = null;
@@ -238,7 +242,14 @@ export class Game {
     this.berthHoldTimer = 0;
     this.levelCompleted = false;
     this.levelFailed = false;
-    this.fogTimeRemaining = typeof this.level.fogDeadline === 'number' ? this.level.fogDeadline : null;
+    const rawLimit =
+      typeof this.level.timeLimit === 'number'
+        ? this.level.timeLimit
+        : typeof this.level.fogDeadline === 'number'
+          ? this.level.fogDeadline
+          : null;
+    this.fogTimeRemaining = rawLimit;
+    this._collisionAudioCooldown = 0;
     this.collisions = [];
     this.connectMode = false;
     this.entityMap.clear();
@@ -271,7 +282,19 @@ export class Game {
       return buoy;
     });
 
-    this.entities = [...this.rocks, ...this.buoys, ...this.barges, ...this.capstans];
+    this.floatingObstacles = (this.level.floatingObstacles ?? []).map((cfg, i) => {
+      const obs = new FloatingObstacle({ id: cfg.id ?? `float-${i}`, ...cfg });
+      this.entityMap.set(obs.id, obs);
+      return obs;
+    });
+
+    this.entities = [
+      ...this.rocks,
+      ...this.buoys,
+      ...this.floatingObstacles,
+      ...this.barges,
+      ...this.capstans
+    ];
     this.chains = this.physics.initializeChains(this.level.chains, this.entityMap);
     this.effects._currentOffsets?.clear();
 
@@ -292,13 +315,17 @@ export class Game {
     this.selectCapstan(initialCapstan);
     this._syncTutorialUI();
 
+    const deadlineLabel = this.level.deadlineLabel ?? 'Fog Deadline';
+    const initialWind = sampleStormWind(this.level.wind, 0);
     this.ui.setFogSeverity('normal');
     this.ui.setStatus({
       level: `Level ${this.level.number ?? '1'}: ${this.level.name}`,
-      current: `Tide: ${this.level.currentSummary ?? 'Steady'}`,
+      current: initialWind.enabled
+        ? `Surge + Wind ${initialWind.compass} ${Math.round(initialWind.speed)}kt`
+        : `Tide: ${this.level.currentSummary ?? 'Steady'}`,
       fog:
         this.fogTimeRemaining !== null
-          ? `Fog Deadline: ${this._formatCountdown(this.fogTimeRemaining)}`
+          ? `${deadlineLabel}: ${this._formatCountdown(this.fogTimeRemaining)}`
           : `Fog: ${this.level.fog?.summary ?? 'Clear Skies'}`
     });
     this._syncBargeProgress();
@@ -518,25 +545,41 @@ export class Game {
       }
     }
 
-    this.effects.update(dt, this.level.currents);
+    this.effects.update(dt, this.level.currents, this.level);
+    if (this.state === GAME_STATES.PLAYING && this.effects.consumeThunderTrigger()) {
+      this.sound.playThunder();
+    }
 
     // Rotate coastal lighthouse Fresnel optic via delta time
     const lh = this.level.lighthouse;
     lh.beamAngle = (lh.beamAngle + lh.beamSpeed * dt) % (Math.PI * 2);
 
-    // Step ocean currents, dynamic chain segments, pulling forces, barge momentum/drag/friction, and collisions
+    // Step ocean currents, wind, chains, floating obstacles, barge momentum/drag/friction, and collisions
     this.collisions = this.physics.step(dt, {
       level: this.level,
       capstans: this.capstans,
       barges: this.barges,
       rocks: this.rocks,
       buoys: this.buoys,
+      floatingObstacles: this.floatingObstacles,
       chains: this.chains,
       entityMap: this.entityMap,
       elapsed: this.effects.elapsed
     });
 
+    if (this._collisionAudioCooldown > 0) {
+      this._collisionAudioCooldown = Math.max(0, this._collisionAudioCooldown - dt);
+    }
+
     if (this.state === GAME_STATES.PLAYING) {
+      if (
+        this._collisionAudioCooldown <= 0 &&
+        this.collisions.some((c) => c.type === 'barge-floating' || c.type === 'barge-rock')
+      ) {
+        this.sound.playNodeMove();
+        this._collisionAudioCooldown = 0.55;
+      }
+
       this._syncCapstanDock();
       this._syncBargeProgress();
       this._updateTutorial();
@@ -548,8 +591,19 @@ export class Game {
           this.levelFailed = true;
           this.sound.playFailed();
           this.setState(GAME_STATES.FAILED, { syncUI: false });
-          this.ui.failCurrentLevel('Sea fog closed over the harbor channel before docking completed.');
+          const reason = this.level.storm?.enabled
+            ? 'The storm overwhelmed the harbor channel before the barge reached BERTH 04.'
+            : 'Sea fog closed over the harbor channel before docking completed.';
+          this.ui.failCurrentLevel(reason);
         }
+      }
+
+      const windState = this.physics.windState;
+      if (windState?.enabled) {
+        const gustTag = windState.gusting ? ' GUST' : '';
+        this.ui.setStatus({
+          current: `Surge • Wind ${windState.compass} ${Math.round(windState.speed)}kt${gustTag}`
+        });
       }
 
       const berths = getAllBerths(this.level.harbor);
@@ -565,12 +619,13 @@ export class Game {
             )
           : null;
 
+      const deadlineLabel = this.level.deadlineLabel ?? 'Fog Deadline';
       if (this.fogTimeRemaining !== null) {
         const severity =
           this.fogTimeRemaining <= 15 ? 'danger' : this.fogTimeRemaining <= 30 ? 'warn' : 'normal';
         this.ui.setFogSeverity(severity);
         this.ui.setStatus({
-          fog: `Fog Deadline: ${this._formatCountdown(this.fogTimeRemaining)}${
+          fog: `${deadlineLabel}: ${this._formatCountdown(this.fogTimeRemaining)}${
             vis?.obscured ? ' · Target Obscured' : ''
           }`
         });
@@ -630,8 +685,9 @@ export class Game {
       );
     }
 
-    // 6. Anchor buoys & simulated multi-segment anchor chains
+    // 6. Anchor buoys, drifting floating hazards & simulated multi-segment anchor chains
     this.effects.renderAnchorBuoys(ctx, this.buoys);
+    this.effects.renderFloatingObstacles(ctx, this.floatingObstacles);
     this.effects.renderAnchorChains(ctx, this._resolveChainSegments());
     if (this.state === GAME_STATES.PLAYING && this.connectMode) {
       this.effects.renderChainConnectionPreview(ctx, this._getChainConnectionPreview());
@@ -660,6 +716,9 @@ export class Game {
 
     // 11. Atmospheric lighting, lighthouse beacon rays & dock lantern navigation clues
     this.effects.renderAtmosphericLighting(ctx, this.level, this.capstans);
+
+    // 12. Animated storm clouds, wind rain squalls & lightning bolts (Level 4+)
+    this.effects.renderStormEffects(ctx, viewBounds, this.level);
 
     ctx.restore();
 
@@ -884,7 +943,8 @@ export class Game {
             level: this.level,
             capstans: this.capstans,
             barges: this.barges,
-            rocks: this.rocks
+            rocks: this.rocks,
+            floatingObstacles: this.floatingObstacles
           },
           activeCap.id
         );

@@ -117,6 +117,73 @@ export class AnchorBuoy extends GameObject {
 }
 
 /**
+ * Dynamic drifting floating hazard (timber raft, loose storm buoy, wreck debris)
+ * that bobs and patrols through channels with ocean swells and changing storm winds.
+ */
+export class FloatingObstacle extends GameObject {
+  /**
+   * @param {object} config
+   */
+  constructor({
+    id = '',
+    subtype = 'debris-hulk',
+    label = '',
+    x = 0,
+    y = 0,
+    radius = 20,
+    patrolAmpX = 28,
+    patrolAmpY = 30,
+    patrolFreq = 0.55,
+    phase = 0
+  } = {}) {
+    super({ id, x, y, radius, kind: 'floating' });
+    this.subtype = subtype;
+    this.label = label;
+    this.anchorX = x;
+    this.anchorY = y;
+    this.patrolAmpX = patrolAmpX;
+    this.patrolAmpY = patrolAmpY;
+    this.patrolFreq = patrolFreq;
+    this.phase = phase;
+    this.bumpVx = 0;
+    this.bumpVy = 0;
+  }
+
+  /**
+   * Advance drifting wave-patrol motion while keeping the hazard inside open harbor water.
+   * @param {number} dt
+   * @param {Array<object>} [currents]
+   * @param {{ vx?: number, vy?: number }} [wind]
+   * @param {number} [elapsed=0]
+   * @param {object | null} [level]
+   */
+  stepFloating(dt, currents = [], wind = null, elapsed = 0, level = null) {
+    this.colliding = false;
+    const flow = sampleOceanCurrentAt(this.x, this.y, currents, elapsed);
+    const waveX = Math.sin(elapsed * this.patrolFreq + this.phase) * this.patrolAmpX;
+    const waveY = Math.cos(elapsed * this.patrolFreq * 0.83 + this.phase) * this.patrolAmpY;
+    const targetX = this.anchorX + waveX + (wind?.vx ?? 0) * 0.35 + flow.vx * 0.25;
+    const targetY = this.anchorY + waveY + (wind?.vy ?? 0) * 0.35 + flow.vy * 0.25;
+
+    const spring = 2.1;
+    const nextVx = (targetX - this.x) * spring + this.bumpVx;
+    const nextVy = (targetY - this.y) * spring + this.bumpVy;
+    this.bumpVx *= Math.exp(-3.2 * dt);
+    this.bumpVy *= Math.exp(-3.2 * dt);
+
+    const worldW = level?.worldSize?.width ?? 1200;
+    const worldH = level?.worldSize?.height ?? 720;
+    const margin = this.radius + 14;
+    this.vx = nextVx;
+    this.vy = nextVy;
+    this.x = Math.max(margin, Math.min(worldW - margin, this.x + nextVx * dt));
+    this.y = Math.max(margin, Math.min(worldH - margin, this.y + nextVy * dt));
+    this.angularVelocity = 0.28 * Math.sin(elapsed * 1.1 + this.phase);
+    this.update(dt);
+  }
+}
+
+/**
  * Normalize an angle to [-PI, PI].
  * @param {number} angle
  * @returns {number}
@@ -689,13 +756,58 @@ export function sampleOceanCurrentAt(x, y, currents = [], elapsed = 0) {
   return { vx, vy, strength: maxStrength };
 }
 
+const WIND_COMPASS_8 = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
+
+/**
+ * Evaluate time-varying storm wind vector, compass heading, and squall gusts.
+ * @param {object | null | undefined} windConfig
+ * @param {number} [elapsed=0]
+ * @returns {{ enabled: boolean, angle: number, speed: number, vx: number, vy: number, compass: string, gusting: boolean }}
+ */
+export function sampleStormWind(windConfig, elapsed = 0) {
+  if (!windConfig || !windConfig.enabled) {
+    return { enabled: false, angle: 0, speed: 0, vx: 0, vy: 0, compass: 'CALM', gusting: false };
+  }
+
+  const baseAngle = windConfig.baseAngle ?? 0.5;
+  const turnRate = windConfig.turnRate ?? 0.22;
+  const angle = normalizeAngle(baseAngle + elapsed * turnRate + Math.sin(elapsed * 0.43) * 0.42);
+
+  const gustWave =
+    Math.sin(elapsed * (windConfig.gustFreq ?? 0.52)) * 0.65 +
+    Math.cos(elapsed * 1.15) * 0.35;
+  const speed = Math.max(8, (windConfig.baseSpeed ?? 34) + gustWave * (windConfig.gustAmp ?? 16));
+  const norm = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  const octant = Math.round(norm / (Math.PI / 4)) % 8;
+
+  return {
+    enabled: true,
+    angle,
+    speed,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    compass: WIND_COMPASS_8[octant],
+    gusting: gustWave > 0.35
+  };
+}
+
 export class PhysicsWorld {
   constructor() {
     this.linearDamping = 2.6;
     this.angularDamping = 3.4;
     this.maxChainConnectDistance = 580;
     this.currentCoupling = 1.85;
+    this.windCoupling = 0.72;
     this.lastCollisions = [];
+    this.windState = {
+      enabled: false,
+      angle: 0,
+      speed: 0,
+      vx: 0,
+      vy: 0,
+      compass: 'CALM',
+      gusting: false
+    };
     this.sharedCapacityState = {
       enabled: false,
       usedRatio: 0,
@@ -788,7 +900,7 @@ export class PhysicsWorld {
    * @returns {boolean}
    */
   canPlaceCapstan(x, y, radius, state, ignoreId = '') {
-    const { level, capstans = [], barges = [], rocks = [] } = state;
+    const { level, capstans = [], barges = [], rocks = [], floatingObstacles = [] } = state;
     const worldW = level.worldSize?.width ?? 1200;
     const worldH = level.worldSize?.height ?? 720;
     const margin = radius * 1.4;
@@ -808,6 +920,10 @@ export class PhysicsWorld {
 
     for (const rock of rocks) {
       if (circleVsCircle(probe, rock.getCollider())) return false;
+    }
+
+    for (const obs of floatingObstacles) {
+      if (circleVsCircle(probe, obs.getCollider())) return false;
     }
 
     for (const other of capstans) {
@@ -838,6 +954,7 @@ export class PhysicsWorld {
       barges = [],
       rocks = [],
       buoys = [],
+      floatingObstacles = [],
       chains = null,
       entityMap = null,
       elapsed = 0
@@ -857,9 +974,13 @@ export class PhysicsWorld {
       }
     }
 
-    // 1. Apply dynamic ocean current forces continuously to barges
+    // 1. Apply dynamic ocean current forces & changing storm wind continuously to barges
     if (Array.isArray(level.currents)) {
       this._applyCurrentForces(barges, level.currents, elapsed);
+    }
+    this.windState = sampleStormWind(level.wind, elapsed);
+    if (this.windState.enabled) {
+      this._applyWindForces(barges, this.windState);
     }
 
     // 2. Step dynamic anchor chains, shared operating capacity & pulling forces
@@ -880,8 +1001,16 @@ export class PhysicsWorld {
       buoy.update(dt);
     }
 
+    for (const obs of floatingObstacles) {
+      if (typeof obs.stepFloating === 'function') {
+        obs.stepFloating(dt, level.currents, this.windState, elapsed, level);
+      } else {
+        obs.update(dt);
+      }
+    }
+
     // 4. Detect & resolve collisions cleanly
-    this.lastCollisions = this.detectCollisions({ level, capstans, barges, rocks, buoys });
+    this.lastCollisions = this.detectCollisions({ level, capstans, barges, rocks, buoys, floatingObstacles });
     this._resolveCollisions(this.lastCollisions);
     return this.lastCollisions;
   }
@@ -925,6 +1054,28 @@ export class PhysicsWorld {
           }
         }
       }
+    }
+  }
+
+  /**
+   * Apply changing storm wind pressure to barges (stronger broadside beam-wind push).
+   * @param {Array<GameObject>} barges
+   * @param {{ vx: number, vy: number, speed: number, angle: number }} wind
+   */
+  _applyWindForces(barges, wind) {
+    if (!wind || wind.speed <= 0.1) return;
+    const wUx = Math.cos(wind.angle);
+    const wUy = Math.sin(wind.angle);
+
+    for (const barge of barges) {
+      if (typeof barge.applyForce !== 'function') continue;
+      const cos = Math.cos(barge.angle);
+      const sin = Math.sin(barge.angle);
+      const beamExposure = Math.abs(-wUx * sin + wUy * cos);
+      const scale = (0.72 + beamExposure * 0.65) * this.windCoupling * (barge.mass ?? 1);
+      const relVx = wind.vx - barge.vx * 0.25;
+      const relVy = wind.vy - barge.vy * 0.25;
+      barge.applyForce(relVx * scale, relVy * scale, null, 'wind');
     }
   }
 
@@ -1063,6 +1214,18 @@ export class PhysicsWorld {
           c.a.vx -= c.nx * vn * 1.15;
           c.a.vy -= c.ny * vn * 1.15;
         }
+      } else if (c.type === 'barge-floating') {
+        c.a.x -= c.nx * c.penetration * 0.45;
+        c.a.y -= c.ny * c.penetration * 0.45;
+        c.b.x += c.nx * c.penetration * 0.55;
+        c.b.y += c.ny * c.penetration * 0.55;
+        const vn = c.a.vx * c.nx + c.a.vy * c.ny;
+        if (vn > 0) {
+          c.a.vx -= c.nx * vn * 0.92;
+          c.a.vy -= c.ny * vn * 0.92;
+        }
+        c.b.bumpVx = (c.b.bumpVx ?? 0) + c.nx * Math.max(26, vn * 1.1);
+        c.b.bumpVy = (c.b.bumpVy ?? 0) + c.ny * Math.max(26, vn * 1.1);
       } else if (c.type === 'barge-land') {
         c.a.x += c.nx * c.penetration * 0.7;
         c.a.y += c.ny * c.penetration * 0.7;
@@ -1085,7 +1248,7 @@ export class PhysicsWorld {
    * @param {object} state
    * @returns {Array<object>}
    */
-  detectCollisions({ level, capstans = [], barges = [], rocks = [], buoys = [] }) {
+  detectCollisions({ level, capstans = [], barges = [], rocks = [], buoys = [], floatingObstacles = [] }) {
     const events = [];
 
     for (let i = 0; i < barges.length; i++) {
@@ -1106,6 +1269,15 @@ export class PhysicsWorld {
         if (hit) {
           barge.colliding = true;
           events.push({ type: 'barge-rock', a: barge, b: rock, ...hit });
+        }
+      }
+
+      for (const obs of floatingObstacles) {
+        const hit = obbVsCircle(bargeOBB, obs.getCollider());
+        if (hit) {
+          barge.colliding = true;
+          obs.colliding = true;
+          events.push({ type: 'barge-floating', a: barge, b: obs, ...hit });
         }
       }
 

@@ -363,8 +363,10 @@ export class GameUI {
         hint: 'Advance to the next level, replay, or return to Level Selection'
       });
     } else if (screenName === 'failed') {
+      const level = this.levels[this.currentLevelIndex];
+      const label = level?.deadlineLabel ? `${level.deadlineLabel} Expired` : 'Fog Deadline Expired';
       this.setStatus({
-        status: 'Fog Deadline Expired',
+        status: label,
         hint: 'Press R or Retry Level to attempt the harbor crossing again'
       });
     } else if (screenName === 'instructions') {
@@ -404,14 +406,16 @@ export class GameUI {
   }
 
   /**
-   * Show the Fog Deadline failure modal cleanly without reloading.
+   * Show the Deadline/Storm timeout failure modal cleanly without reloading.
    * @param {string} [reason]
+   * @param {string} [title]
    */
-  failCurrentLevel(reason = '') {
+  failCurrentLevel(reason = '', title = '') {
     const level = this.levels[this.currentLevelIndex];
+    const label = title || (level?.deadlineLabel ? `${level.deadlineLabel} Expired` : 'Fog Deadline Expired');
     this.sound?.playFailed?.();
-    if (this.failedTitleEl && level) {
-      this.failedTitleEl.textContent = `Level ${level.number}: Fog Deadline Expired`;
+    if (this.failedTitleEl) {
+      this.failedTitleEl.textContent = level ? `Level ${level.number}: ${label}` : label;
     }
     if (this.failedSubtitleEl) {
       this.failedSubtitleEl.textContent =

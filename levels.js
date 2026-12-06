@@ -707,19 +707,37 @@ export const LEVELS = [
     number: 4,
     name: 'Storm and Fog Survival',
     difficulty: 'Hard',
-    description: 'Cut through thick coastal fog and surging storm swells using the Fresnel beacon.',
+    description: 'Steer one heavy barge past drifting storm debris, veering gales, and blinding fog before time runs out.',
+    timeLimit: 115,
+    deadlineLabel: 'Storm Window',
     worldSize: { width: 1200, height: 720 },
-    weather: { waveAmp: 1.75, fogAlpha: 0.18 },
+    weather: { waveAmp: 1.95, fogAlpha: 0.2 },
+    storm: {
+      enabled: true,
+      intensity: 0.9,
+      cloudCount: 6,
+      lightningInterval: 8.5,
+      rainDensity: 1.0
+    },
+    wind: {
+      enabled: true,
+      summary: 'Veering Gale',
+      baseSpeed: 36,
+      gustAmp: 18,
+      baseAngle: 0.58,
+      turnRate: 0.26,
+      gustFreq: 0.54
+    },
     fog: {
       enabled: true,
-      intensity: 0.82,
-      ambientHaze: 0.18,
-      summary: 'Dense Storm Fog',
+      intensity: 0.78,
+      ambientHaze: 0.22,
+      summary: 'Storm Fog Squalls',
       bands: [
-        { x0: 900, y0: 380, width: 360, height: 500, vx: 44, vy: -14, angle: -0.25, density: 1.0, waveAmp: 20, waveFreq: 0.75, phase: 0.2 },
-        { x0: 540, y0: 240, width: 330, height: 380, vx: 38, vy: 16, angle: 0.24, density: 0.95, waveAmp: 18, waveFreq: 0.7, phase: 1.6 },
-        { x0: 320, y0: 500, width: 340, height: 360, vx: -32, vy: 12, angle: -0.15, density: 0.9, waveAmp: 16, waveFreq: 0.65, phase: 3.1 },
-        { x0: 720, y0: 140, width: 290, height: 320, vx: 40, vy: 14, angle: 0.1, density: 0.85, waveAmp: 14, waveFreq: 0.8, phase: 4.5 }
+        { x0: 895, y0: 382, width: 360, height: 490, vx: 42, vy: -14, angle: -0.24, density: 1.0, waveAmp: 20, waveFreq: 0.75, phase: 0.2 },
+        { x0: 540, y0: 255, width: 320, height: 390, vx: 38, vy: 15, angle: 0.22, density: 0.95, waveAmp: 18, waveFreq: 0.7, phase: 1.6 },
+        { x0: 320, y0: 495, width: 330, height: 360, vx: -34, vy: 12, angle: -0.15, density: 0.9, waveAmp: 16, waveFreq: 0.65, phase: 3.1 },
+        { x0: 730, y0: 155, width: 300, height: 340, vx: 40, vy: 14, angle: 0.12, density: 0.88, waveAmp: 14, waveFreq: 0.8, phase: 4.4 }
       ]
     },
 
@@ -759,9 +777,9 @@ export const LEVELS = [
       baseRadius: 44,
       towerRadius: 26,
       beamAngle: 0.2,
-      beamSpeed: 0.44,
+      beamSpeed: 0.52,
       beamRange: 960,
-      beamSpread: 0.21
+      beamSpread: 0.2
     },
 
     harbor: {
@@ -789,15 +807,17 @@ export const LEVELS = [
       {
         id: 'capstan-storm-1',
         label: 'Node D1',
-        x: 425,
-        y: 270,
+        x: 415,
+        y: 268,
         radius: 28,
-        angle: 0.3,
+        angle: -0.65,
         spinSpeed: 0,
         nodeMode: 'multi-node',
         attachmentCount: 4,
         ratchetDirection: 1,
+        pullPower: 1.25,
         chainMode: 'haul',
+        repositionable: true,
         beamSpread: 0.17,
         beamRange: 360,
         prismColor: '#f6c95d'
@@ -805,15 +825,17 @@ export const LEVELS = [
       {
         id: 'capstan-storm-2',
         label: 'Node D2',
-        x: 615,
-        y: 475,
+        x: 590,
+        y: 505,
         radius: 29,
-        angle: -0.9,
+        angle: 2.35,
         spinSpeed: 0,
         nodeMode: 'multi-node',
         attachmentCount: 4,
         ratchetDirection: -1,
+        pullPower: 1.25,
         chainMode: 'haul',
+        repositionable: true,
         beamSpread: 0.17,
         beamRange: 350,
         prismColor: '#5eead4'
@@ -821,122 +843,162 @@ export const LEVELS = [
       {
         id: 'capstan-storm-3',
         label: 'Node D3',
-        x: 345,
-        y: 455,
+        x: 805,
+        y: 215,
         radius: 26,
-        angle: -0.2,
+        angle: -1.45,
         spinSpeed: 0,
         nodeMode: 'multi-node',
         attachmentCount: 4,
         ratchetDirection: 1,
+        pullPower: 1.35,
         chainMode: 'payout',
+        repositionable: true,
         beamSpread: 0.16,
-        beamRange: 310,
+        beamRange: 340,
         prismColor: '#5eead4'
       }
     ],
 
     barges: [
       {
-        id: 'barge-storm-a',
+        id: 'barge-storm',
         name: 'MV TEMPEST',
-        x: 590,
-        y: 245,
-        angle: -0.24,
-        length: 122,
-        width: 50,
+        x: 345,
+        y: 398,
+        angle: -0.14,
+        length: 126,
+        width: 52,
+        mass: 2.55,
+        dragCoeff: 1.25,
+        oceanResistance: 2.15,
+        lateralResistance: 3.9,
         hullColor: '#1d3c52',
-        trimColor: '#d97706',
+        trimColor: '#f59e0b',
         cargoStyle: 'containers'
-      },
-      {
-        id: 'barge-storm-b',
-        name: 'MV FOGHORN',
-        x: 455,
-        y: 525,
-        angle: 0.2,
-        length: 116,
-        width: 48,
-        hullColor: '#23455c',
-        trimColor: '#38bdf8',
-        cargoStyle: 'crates'
       }
     ],
 
     buoys: [
-      { id: 'buoy-fog-1', x: 760, y: 155, radius: 13 },
-      { id: 'buoy-fog-2', x: 785, y: 595, radius: 13 }
+      { id: 'buoy-fog-1', x: 750, y: 140, radius: 13 },
+      { id: 'buoy-fog-2', x: 775, y: 590, radius: 13 }
+    ],
+
+    floatingObstacles: [
+      {
+        id: 'float-1',
+        subtype: 'timber-raft',
+        label: 'DRIFT RAFT',
+        x: 520,
+        y: 325,
+        radius: 22,
+        patrolAmpX: 30,
+        patrolAmpY: 36,
+        patrolFreq: 0.55,
+        phase: 0.4
+      },
+      {
+        id: 'float-2',
+        subtype: 'storm-buoy',
+        label: 'LOOSE BUOY',
+        x: 635,
+        y: 415,
+        radius: 19,
+        patrolAmpX: 26,
+        patrolAmpY: 32,
+        patrolFreq: 0.65,
+        phase: 1.8
+      },
+      {
+        id: 'float-3',
+        subtype: 'debris-hulk',
+        label: 'WRECK DEBRIS',
+        x: 735,
+        y: 295,
+        radius: 24,
+        patrolAmpX: 32,
+        patrolAmpY: 28,
+        patrolFreq: 0.48,
+        phase: 3.0
+      },
+      {
+        id: 'float-4',
+        subtype: 'storm-buoy',
+        label: 'ADRIFT MARKER',
+        x: 550,
+        y: 545,
+        radius: 18,
+        patrolAmpX: 28,
+        patrolAmpY: 24,
+        patrolFreq: 0.58,
+        phase: 4.3
+      }
     ],
 
     chains: [
       {
         from: { type: 'capstan', id: 'capstan-storm-1', slot: 0 },
-        to: { type: 'bargeStern', id: 'barge-storm-a' },
-        sag: 22
-      },
-      {
-        from: { type: 'bargeBow', id: 'barge-storm-a' },
-        to: { type: 'buoy', id: 'buoy-fog-1' },
-        sag: 24
-      },
-      {
-        from: { type: 'capstan', id: 'capstan-storm-3', slot: 0 },
-        to: { type: 'bargeStern', id: 'barge-storm-b' },
+        to: { type: 'bargeStern', id: 'barge-storm' },
         sag: 20
       },
       {
         from: { type: 'capstan', id: 'capstan-storm-2', slot: 0 },
-        to: { type: 'bargeBow', id: 'barge-storm-b' },
-        sag: 18
+        to: { type: 'bargeBow', id: 'barge-storm' },
+        sag: 22
+      },
+      {
+        from: { type: 'capstan', id: 'capstan-storm-3', slot: 0 },
+        to: { type: 'buoy', id: 'buoy-fog-1' },
+        sag: 24
       },
       {
         from: { type: 'capstan', id: 'capstan-storm-2', slot: 2 },
         to: { type: 'buoy', id: 'buoy-fog-2' },
-        sag: 28
+        sag: 26
       }
     ],
 
-    currentSummary: 'Storm Surge',
+    currentSummary: 'Storm Surge & Squalls',
     currents: [
       {
-        id: 'current-storm-north',
+        id: 'current-storm-main',
         label: 'SURGE 4.8 KT',
         pattern: 'surge',
-        frequency: 0.85,
+        frequency: 0.9,
         phase: 0,
         points: [
-          { x: 335, y: 188 },
-          { x: 510, y: 225 },
-          { x: 665, y: 258 },
-          { x: 875, y: 290 }
+          { x: 880, y: 355 },
+          { x: 675, y: 365 },
+          { x: 495, y: 388 },
+          { x: 330, y: 412 }
         ],
-        width: 112,
-        speed: 58
+        width: 118,
+        speed: 54
       },
       {
-        id: 'current-storm-south',
-        label: 'SURGE 5.1 KT',
-        pattern: 'surge',
-        frequency: 0.85,
-        phase: 1.5,
+        id: 'current-storm-cross',
+        label: 'SQUALL CROSS-RIP',
+        pattern: 'alternating',
+        frequency: 0.68,
+        phase: 1.2,
         points: [
-          { x: 245, y: 538 },
-          { x: 445, y: 525 },
-          { x: 650, y: 502 },
-          { x: 880, y: 538 }
+          { x: 565, y: 150 },
+          { x: 615, y: 315 },
+          { x: 655, y: 475 },
+          { x: 695, y: 610 }
         ],
-        width: 114,
-        speed: 62
+        width: 102,
+        speed: 52
       }
     ],
 
     rocks: [
-      { x: 495, y: 365, radius: 30, seed: 307 },
-      { x: 725, y: 335, radius: 26, seed: 313 },
-      { x: 255, y: 585, radius: 29, seed: 331 },
+      { x: 460, y: 175, radius: 26, seed: 307 },
+      { x: 700, y: 155, radius: 24, seed: 313 },
+      { x: 245, y: 590, radius: 29, seed: 331 },
       { x: 138, y: 468, radius: 33, seed: 347 },
-      { x: 845, y: 118, radius: 24, seed: 359 },
-      { x: 565, y: 638, radius: 26, seed: 367 }
+      { x: 455, y: 585, radius: 26, seed: 359 },
+      { x: 690, y: 590, radius: 26, seed: 367 }
     ]
   },
 

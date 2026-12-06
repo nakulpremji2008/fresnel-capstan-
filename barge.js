@@ -72,6 +72,8 @@ export class Barge extends GameObject {
     this.chainForceY = 0;
     this.currentForceX = 0;
     this.currentForceY = 0;
+    this.windForceX = 0;
+    this.windForceY = 0;
     this.momentumX = 0;
     this.momentumY = 0;
     this.angularMomentum = 0;
@@ -109,6 +111,8 @@ export class Barge extends GameObject {
     this.chainForceY = 0;
     this.currentForceX = 0;
     this.currentForceY = 0;
+    this.windForceX = 0;
+    this.windForceY = 0;
   }
 
   /**
@@ -128,6 +132,9 @@ export class Barge extends GameObject {
     } else if (source === 'current') {
       this.currentForceX += fx;
       this.currentForceY += fy;
+    } else if (source === 'wind') {
+      this.windForceX += fx;
+      this.windForceY += fy;
     }
 
     if (worldPoint) {

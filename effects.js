@@ -2,7 +2,8 @@ import {
   evaluateCurrentState,
   getFogBandPosition,
   computeTargetVisibility,
-  getAllBerths
+  getAllBerths,
+  sampleStormWind
 } from './physics.js';
 
 /**
@@ -116,6 +117,14 @@ export class SoundManager {
     this._tone({ freq: 146.83, endFreq: 98.0, duration: 0.38, gain: 0.06, type: 'sawtooth' });
   }
 
+  /**
+   * Play a low rolling thunder boom during storm lightning strikes.
+   */
+  playThunder() {
+    if (!this.enabled) return;
+    this._tone({ freq: 92, endFreq: 42, duration: 0.52, gain: 0.05, type: 'sawtooth' });
+  }
+
   _ensureContext() {
     if (this.ctx || typeof window === 'undefined') return this.ctx;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -165,6 +174,16 @@ export class EffectsLayer {
     this._rockCache = new Map();
     this._currentOffsets = new Map();
     this._mistParticles = this._createMistParticles(34);
+    this._stormClouds = this._createStormClouds(7);
+    this._rainDrops = this._createRainDrops(55);
+    this._lightning = {
+      timer: 4.5,
+      flashAlpha: 0,
+      boltAlpha: 0,
+      boltPts: [],
+      branchPts: [],
+      strikeTriggered: false
+    };
   }
 
   /**
@@ -176,11 +195,12 @@ export class EffectsLayer {
   }
 
   /**
-   * Advance animation timers, current flow offsets, and atmospheric mist drift.
+   * Advance animation timers, current flow offsets, storm weather, and mist drift.
    * @param {number} dt
    * @param {Array<object>} [currents]
+   * @param {object | null} [level=null]
    */
-  update(dt, currents = []) {
+  update(dt, currents = [], level = null) {
     this.elapsed += dt;
     for (const p of this._mistParticles) {
       p.x += p.vx * dt;
@@ -195,6 +215,89 @@ export class EffectsLayer {
       const prev = this._currentOffsets.get(current.id) ?? 0;
       this._currentOffsets.set(current.id, prev + state.signedSpeed * dt);
     }
+
+    this._updateStorm(dt, level);
+  }
+
+  /**
+   * Consume one-shot thunder audio trigger emitted on a new lightning strike.
+   * @returns {boolean}
+   */
+  consumeThunderTrigger() {
+    if (!this._lightning.strikeTriggered) return false;
+    this._lightning.strikeTriggered = false;
+    return true;
+  }
+
+  _updateStorm(dt, level) {
+    const storm = level?.storm;
+    if (!storm || !storm.enabled) {
+      this._lightning.flashAlpha = 0;
+      this._lightning.boltAlpha = 0;
+      this._lightning.strikeTriggered = false;
+      return;
+    }
+
+    const wind = sampleStormWind(level.wind, this.elapsed);
+    const windVx = wind.enabled ? wind.vx : 28;
+    const windVy = wind.enabled ? wind.vy : 10;
+
+    for (const cloud of this._stormClouds) {
+      cloud.x += (windVx * cloud.speedScale + 12) * dt;
+      cloud.y += windVy * 0.38 * cloud.speedScale * dt;
+      if (cloud.x > 1420) cloud.x = -220;
+      if (cloud.x < -240) cloud.x = 1400;
+      if (cloud.y > 820) cloud.y = -120;
+      if (cloud.y < -140) cloud.y = 800;
+    }
+
+    const rainDirX = wind.enabled ? windVx * 4.5 + 45 : 75;
+    const rainDirY = 390;
+    for (const drop of this._rainDrops) {
+      drop.x += rainDirX * drop.speed * dt;
+      drop.y += rainDirY * drop.speed * dt;
+      if (drop.x > 1280) drop.x -= 1360;
+      if (drop.x < -80) drop.x += 1360;
+      if (drop.y > 760) drop.y -= 800;
+    }
+
+    this._lightning.flashAlpha = Math.max(0, this._lightning.flashAlpha - dt * 2.2);
+    this._lightning.boltAlpha = Math.max(0, this._lightning.boltAlpha - dt * 2.8);
+    this._lightning.timer -= dt;
+
+    if (this._lightning.timer <= 0) {
+      const baseInt = storm.lightningInterval ?? 8.5;
+      const jitter = ((Math.sin(this.elapsed * 3.7) + 1) * 0.5) * 4.0;
+      this._lightning.timer = Math.max(4.0, baseInt - 1.5 + jitter);
+      this._lightning.flashAlpha = 0.52;
+      this._lightning.boltAlpha = 0.95;
+      this._lightning.strikeTriggered = true;
+      const strikeX = 180 + ((Math.abs(Math.sin(this.elapsed * 7.3)) * 840) | 0);
+      this._generateLightningBolt(strikeX, -20, strikeX + (Math.cos(this.elapsed * 5.1) * 90), 210);
+    }
+  }
+
+  _generateLightningBolt(startX, startY, endX, endY) {
+    const pts = [{ x: startX, y: startY }];
+    const branch = [];
+    const steps = 6;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const jitter = Math.sin(this.elapsed * 13 + i * 4.1) * 28;
+      const px = startX + (endX - startX) * t + jitter;
+      const py = startY + (endY - startY) * t;
+      pts.push({ x: px, y: py });
+      if (i === 2 || i === 4) {
+        branch.push([
+          { x: px, y: py },
+          { x: px + (i === 2 ? -32 : 36), y: py + 34 },
+          { x: px + (i === 2 ? -54 : 58), y: py + 66 }
+        ]);
+      }
+    }
+    pts.push({ x: endX, y: endY });
+    this._lightning.boltPts = pts;
+    this._lightning.branchPts = branch;
   }
 
   /**
@@ -208,7 +311,8 @@ export class EffectsLayer {
     const width = right - left;
     const height = bottom - top;
 
-    // Deep coastal ocean base gradient
+    // Deep coastal ocean base gradient (storm-darkened when level.storm.enabled)
+    const isStorm = Boolean(level.storm?.enabled);
     const seaGrad = ctx.createRadialGradient(
       level.worldSize.width * 0.56,
       level.worldSize.height * 0.48,
@@ -217,9 +321,9 @@ export class EffectsLayer {
       level.worldSize.height * 0.5,
       Math.max(width, height) * 0.8
     );
-    seaGrad.addColorStop(0, '#0f364f');
-    seaGrad.addColorStop(0.5, '#0a2438');
-    seaGrad.addColorStop(1, '#051320');
+    seaGrad.addColorStop(0, isStorm ? '#0d2b40' : '#0f364f');
+    seaGrad.addColorStop(0.5, isStorm ? '#081c2c' : '#0a2438');
+    seaGrad.addColorStop(1, isStorm ? '#030d17' : '#051320');
 
     ctx.fillStyle = seaGrad;
     ctx.fillRect(left, top, width, height);
@@ -238,18 +342,18 @@ export class EffectsLayer {
       ctx.stroke();
     }
 
-    // Animated sinusoidal ocean swells spanning the entire visible canvas
+    // Animated sinusoidal ocean swells & storm whitecaps spanning visible bounds
     const waveAmp = level.weather?.waveAmp ?? 1;
-    const waveStep = 44;
+    const waveStep = isStorm ? 36 : 44;
     const startY = Math.floor(top / waveStep) * waveStep - waveStep;
     const endY = bottom + waveStep;
     const driftX = (this.elapsed * 18 * waveAmp) % 160;
 
     for (let row = startY, idx = 0; row <= endY; row += waveStep, idx++) {
       const phase = this.elapsed * (1.15 * waveAmp) + idx * 0.7;
-      const alpha = 0.045 + 0.02 * Math.sin(phase);
+      const alpha = (isStorm ? 0.065 : 0.045) + 0.025 * Math.sin(phase);
       ctx.strokeStyle = `rgba(148, 222, 247, ${alpha.toFixed(3)})`;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = isStorm ? 1.85 : 1.4;
 
       ctx.beginPath();
       for (let x = left - 80; x <= right + 80; x += 36) {
@@ -261,6 +365,20 @@ export class EffectsLayer {
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
+
+      // Storm whitecap wave crests
+      if (isStorm && idx % 2 === 0) {
+        for (let wx = left + ((idx * 137 + driftX * 1.8) % 240); wx < right; wx += 240) {
+          const crestY = row + Math.sin((wx + driftX) * 0.022 + phase) * (6 * waveAmp);
+          const foamAlpha = 0.14 + 0.1 * Math.max(0, Math.sin(this.elapsed * 2.4 + wx * 0.01));
+          ctx.strokeStyle = `rgba(224, 247, 255, ${foamAlpha.toFixed(3)})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(wx - 16, crestY + 1);
+          ctx.quadraticCurveTo(wx, crestY - 4, wx + 18, crestY + 2);
+          ctx.stroke();
+        }
+      }
     }
 
     // Subtle water surface shimmer glints
@@ -276,8 +394,8 @@ export class EffectsLayer {
       ctx.stroke();
     }
 
-    // Subtle etched nautical compass rose in open water
-    this._renderCompassRose(ctx, 130, 645, 42);
+    // Subtle etched nautical compass rose in open water (plus live wind vector needle)
+    this._renderCompassRose(ctx, 130, 645, 42, level.wind);
     ctx.restore();
   }
 
@@ -680,6 +798,94 @@ export class EffectsLayer {
       ctx.arc(0, 0, buoy.radius * 0.42, 0, Math.PI * 2);
       ctx.fillStyle = `rgba(253, 224, 71, ${blink.toFixed(3)})`;
       ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Render drifting floating hazards (timber rafts, loose storm buoys, wreck debris).
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Array<object>} floatingObstacles
+   */
+  renderFloatingObstacles(ctx, floatingObstacles = []) {
+    for (const obs of floatingObstacles) {
+      const bobY = Math.sin(this.elapsed * 2.8 + (obs.phase ?? 0)) * 2.2;
+      const r = obs.radius ?? 20;
+
+      ctx.save();
+      ctx.translate(obs.x, obs.y + bobY);
+
+      // Animated storm wake ring around hazard
+      const rippleR = r * 1.48 + Math.sin(this.elapsed * 3.2 + (obs.phase ?? 0)) * 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, rippleR, 0, Math.PI * 2);
+      ctx.strokeStyle = obs.colliding
+        ? 'rgba(248, 113, 113, 0.72)'
+        : 'rgba(245, 158, 11, 0.28)';
+      ctx.lineWidth = obs.colliding ? 2.4 : 1.5;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.rotate(obs.angle ?? 0);
+
+      if (obs.subtype === 'timber-raft') {
+        ctx.fillStyle = '#5c3c22';
+        ctx.strokeStyle = '#9a6b42';
+        ctx.lineWidth = 1.6;
+        for (let i = -1; i <= 1; i++) {
+          ctx.beginPath();
+          ctx.roundRect(-r * 0.9, i * 8 - 3.5, r * 1.8, 6.5, 3);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(-r * 0.45, -r * 0.6, 3, r * 1.2);
+        ctx.fillRect(r * 0.35, -r * 0.6, 3, r * 1.2);
+      } else if (obs.subtype === 'storm-buoy') {
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
+        ctx.fillStyle = '#991b1b';
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.stroke();
+
+        const strobe = Math.sin(this.elapsed * 6 + (obs.phase ?? 0)) > 0 ? 0.95 : 0.28;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(253, 224, 71, ${strobe.toFixed(2)})`;
+        ctx.fill();
+      } else {
+        // Irregular battered wreck debris silhouette
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.9, -r * 0.35);
+        ctx.lineTo(0, -r * 0.85);
+        ctx.lineTo(r * 0.95, -r * 0.2);
+        ctx.lineTo(r * 0.65, r * 0.72);
+        ctx.lineTo(-r * 0.55, r * 0.68);
+        ctx.closePath();
+        ctx.fillStyle = '#263442';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#94a3b8';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.4, -r * 0.1);
+        ctx.lineTo(r * 0.5, r * 0.2);
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      if (obs.label) {
+        ctx.font = '700 8.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = obs.colliding ? '#fca5a5' : 'rgba(253, 224, 140, 0.82)';
+        ctx.fillText(obs.label, 0, -r - 8);
+      }
 
       ctx.restore();
     }
@@ -1334,6 +1540,97 @@ export class EffectsLayer {
   }
 
   /**
+   * Render animated storm clouds, wind-driven rain squalls, and lightning flash/bolts.
+   * Active when level.storm.enabled is true.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ left: number, top: number, right: number, bottom: number }} bounds
+   * @param {object} level
+   */
+  renderStormEffects(ctx, bounds, level) {
+    const storm = level?.storm;
+    if (!storm || !storm.enabled) return;
+
+    const { left, top, right, bottom } = bounds;
+    const wind = sampleStormWind(level.wind, this.elapsed);
+    const rainAngle = Math.atan2(390, wind.enabled ? wind.vx * 4.5 + 45 : 75);
+    const flashBoost = this._lightning.flashAlpha;
+
+    ctx.save();
+
+    // 1. Drifting storm cloud shadows & towering cloud banks
+    for (const cloud of this._stormClouds) {
+      ctx.save();
+      ctx.translate(cloud.x, cloud.y);
+      const r = cloud.radius;
+      const baseAlpha = (0.24 + (storm.intensity ?? 0.8) * 0.14) * (1 - flashBoost * 0.45);
+
+      const cGrad = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r);
+      cGrad.addColorStop(0, `rgba(11, 20, 32, ${baseAlpha.toFixed(3)})`);
+      cGrad.addColorStop(0.6, `rgba(16, 28, 44, ${(baseAlpha * 0.62).toFixed(3)})`);
+      cGrad.addColorStop(1, 'rgba(16, 28, 44, 0)');
+      ctx.fillStyle = cGrad;
+
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.25, r * 0.62, cloud.tilt, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (flashBoost > 0.08) {
+        ctx.fillStyle = `rgba(191, 219, 254, ${(flashBoost * 0.25).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.2, -r * 0.08, r * 0.72, r * 0.34, cloud.tilt, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 2. Wind-driven rain streaks matching current storm wind heading
+    const dx = Math.cos(rainAngle) * 20;
+    const dy = Math.sin(rainAngle) * 20;
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.22)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (const drop of this._rainDrops) {
+      ctx.moveTo(drop.x, drop.y);
+      ctx.lineTo(drop.x + dx * drop.len, drop.y + dy * drop.len);
+    }
+    ctx.stroke();
+
+    // 3. Lightning ambient flash & branching sky bolts
+    if (flashBoost > 0.01) {
+      ctx.fillStyle = `rgba(219, 234, 254, ${(flashBoost * 0.36).toFixed(3)})`;
+      ctx.fillRect(left, top, right - left, bottom - top);
+    }
+
+    if (this._lightning.boltAlpha > 0.03 && this._lightning.boltPts.length >= 2) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      const drawPolyline = (pts, width, color) => {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(pts[i].x, pts[i].y);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      };
+
+      const alpha = this._lightning.boltAlpha;
+      drawPolyline(this._lightning.boltPts, 6.5, `rgba(125, 211, 252, ${(alpha * 0.38).toFixed(3)})`);
+      drawPolyline(this._lightning.boltPts, 2.4, `rgba(240, 249, 255, ${alpha.toFixed(3)})`);
+      for (const br of this._lightning.branchPts) {
+        drawPolyline(br, 1.5, `rgba(224, 242, 254, ${(alpha * 0.72).toFixed(3)})`);
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /**
    * Render subtle screen-space atmospheric twilight vignette.
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} width
@@ -1503,8 +1800,9 @@ export class EffectsLayer {
    * @param {number} cx
    * @param {number} cy
    * @param {number} r
+   * @param {object | null} [windConfig=null]
    */
-  _renderCompassRose(ctx, cx, cy, r) {
+  _renderCompassRose(ctx, cx, cy, r, windConfig = null) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.strokeStyle = 'rgba(124, 198, 226, 0.14)';
@@ -1531,6 +1829,28 @@ export class EffectsLayer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('N', 0, -r * 1.28);
+
+    // Live storm wind direction vane & speed readout when wind is active
+    const wind = sampleStormWind(windConfig, this.elapsed);
+    if (wind.enabled) {
+      ctx.save();
+      ctx.rotate(wind.angle);
+      ctx.strokeStyle = wind.gusting ? 'rgba(251, 191, 36, 0.85)' : 'rgba(94, 234, 212, 0.78)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.45, 0);
+      ctx.lineTo(r * 0.78, 0);
+      ctx.moveTo(r * 0.48, -6);
+      ctx.lineTo(r * 0.82, 0);
+      ctx.lineTo(r * 0.48, 6);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.font = '700 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillStyle = wind.gusting ? 'rgba(253, 224, 71, 0.9)' : 'rgba(153, 246, 228, 0.85)';
+      ctx.fillText(`WIND ${wind.compass} ${Math.round(wind.speed)}KT`, 0, r * 1.32);
+    }
+
     ctx.restore();
   }
 
@@ -1629,6 +1949,33 @@ export class EffectsLayer {
       });
     }
     return particles;
+  }
+
+  _createStormClouds(count) {
+    const clouds = [];
+    for (let i = 0; i < count; i++) {
+      clouds.push({
+        x: (i * 225) % 1360 - 80,
+        y: 65 + ((i * 115) % 580),
+        radius: 135 + (i % 3) * 42,
+        tilt: ((i % 4) - 1.5) * 0.14,
+        speedScale: 0.7 + (i % 3) * 0.25
+      });
+    }
+    return clouds;
+  }
+
+  _createRainDrops(count) {
+    const drops = [];
+    for (let i = 0; i < count; i++) {
+      drops.push({
+        x: (i * 97) % 1280 - 40,
+        y: (i * 67) % 760,
+        len: 0.8 + (i % 4) * 0.25,
+        speed: 0.85 + (i % 3) * 0.2
+      });
+    }
+    return drops;
   }
 
   /**
