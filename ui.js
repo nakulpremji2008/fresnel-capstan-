@@ -140,6 +140,7 @@ export class GameUI {
     this.capstanModeEl = document.getElementById('capstan-node-mode');
     this.capstanTensionEl = document.getElementById('capstan-tension');
     this.capstanForceEl = document.getElementById('capstan-force');
+    this.capstanCapacityEl = document.getElementById('capstan-capacity');
     this.capstanChainStateEl = document.getElementById('capstan-chain-state');
     this.capstanCcwBtn = document.getElementById('btn-capstan-ccw');
     this.capstanCwBtn = document.getElementById('btn-capstan-cw');
@@ -153,12 +154,13 @@ export class GameUI {
     this.capstanDetachBtn = document.getElementById('btn-capstan-detach');
     this.capstanNextBtn = document.getElementById('btn-capstan-next');
 
-    // Tutorial Banner elements
+    // Tutorial & Barge Progress elements
     this.tutorialBannerEl = document.getElementById('tutorial-banner');
     this.tutorialStepEl = document.getElementById('tutorial-step');
     this.tutorialTitleEl = document.getElementById('tutorial-title');
     this.tutorialTextEl = document.getElementById('tutorial-text');
     this.tutorialSkipBtn = document.getElementById('btn-tutorial-skip');
+    this.bargeProgressPanelEl = document.getElementById('barge-progress-panel');
 
     // Screen elements
     this.screens = {
@@ -166,6 +168,7 @@ export class GameUI {
       levels: document.getElementById('screen-levels'),
       paused: document.getElementById('screen-pause'),
       complete: document.getElementById('screen-complete'),
+      failed: document.getElementById('screen-failed'),
       instructions: document.getElementById('screen-instructions'),
       settings: document.getElementById('screen-settings')
     };
@@ -196,6 +199,13 @@ export class GameUI {
     this.completeNextBtn = document.getElementById('btn-complete-next');
     this.completeReplayBtn = document.getElementById('btn-complete-replay');
     this.completeLevelsBtn = document.getElementById('btn-complete-levels');
+
+    // Level Failed controls
+    this.failedTitleEl = document.getElementById('failed-title');
+    this.failedSubtitleEl = document.getElementById('failed-subtitle');
+    this.failedRetryBtn = document.getElementById('btn-failed-retry');
+    this.failedLevelsBtn = document.getElementById('btn-failed-levels');
+    this.failedMenuBtn = document.getElementById('btn-failed-menu');
 
     // Settings controls
     this.settingSoundBtn = document.getElementById('btn-setting-sound');
@@ -324,6 +334,7 @@ export class GameUI {
     this.capstanDockEl?.classList.toggle('is-hidden', !isPlaying);
     if (!isPlaying) {
       this.tutorialBannerEl?.classList.add('is-hidden');
+      this.bargeProgressPanelEl?.classList.add('is-hidden');
     }
 
     if (this.hudPauseBtn) {
@@ -350,6 +361,11 @@ export class GameUI {
       this.setStatus({
         status: 'Level Completed',
         hint: 'Advance to the next level, replay, or return to Level Selection'
+      });
+    } else if (screenName === 'failed') {
+      this.setStatus({
+        status: 'Fog Deadline Expired',
+        hint: 'Press R or Retry Level to attempt the harbor crossing again'
       });
     } else if (screenName === 'instructions') {
       this.setStatus({
@@ -388,11 +404,79 @@ export class GameUI {
   }
 
   /**
+   * Show the Fog Deadline failure modal cleanly without reloading.
+   * @param {string} [reason]
+   */
+  failCurrentLevel(reason = '') {
+    const level = this.levels[this.currentLevelIndex];
+    this.sound?.playFailed?.();
+    if (this.failedTitleEl && level) {
+      this.failedTitleEl.textContent = `Level ${level.number}: Fog Deadline Expired`;
+    }
+    if (this.failedSubtitleEl) {
+      this.failedSubtitleEl.textContent =
+        reason || 'Dense sea fog engulfed the harbor before all barges reached their assigned docks.';
+    }
+    this.onNavigate?.('failed');
+    this.showScreen('failed', { silent: true });
+  }
+
+  /**
+   * Update fog HUD pill severity styling ('normal' | 'warn' | 'danger').
+   * @param {'normal'|'warn'|'danger'} severity
+   */
+  setFogSeverity(severity = 'normal') {
+    if (!this.fogEl) return;
+    this.fogEl.classList.remove('hud-pill--warn', 'hud-pill--danger');
+    if (severity === 'warn') this.fogEl.classList.add('hud-pill--warn');
+    else if (severity === 'danger') this.fogEl.classList.add('hud-pill--danger');
+  }
+
+  /**
+   * Update individual barge route progress bars (e.g. Level 3 Dual Barge Challenge).
+   * @param {Array<{ id: string, name: string, color: string, berthLabel: string, progress: number, docked: boolean, wrongDock: boolean }>} items
+   */
+  updateBargeProgress(items = []) {
+    if (!this.bargeProgressPanelEl) return;
+    if (this.activeScreen !== 'playing' || items.length < 2) {
+      this.bargeProgressPanelEl.classList.add('is-hidden');
+      return;
+    }
+
+    this.bargeProgressPanelEl.classList.remove('is-hidden');
+    this.bargeProgressPanelEl.innerHTML = items
+      .map((item) => {
+        const pct = Math.round(Math.max(0, Math.min(1, item.progress)) * 100);
+        const statusText = item.docked
+          ? 'DOCKED \u2713'
+          : item.wrongDock
+            ? 'WRONG DOCK'
+            : `${pct}%`;
+        const statusClass = item.docked ? 'barge-prog-status is-docked' : 'barge-prog-status';
+        return `
+          <div class="barge-prog-row">
+            <div class="barge-prog-header">
+              <span class="barge-prog-name">
+                <span class="barge-prog-dot" style="background:${item.color}"></span>
+                ${item.name} &rarr; ${item.berthLabel}
+              </span>
+              <span class="${statusClass}">${statusText}</span>
+            </div>
+            <div class="barge-prog-track">
+              <div class="barge-prog-fill" style="width:${pct}%;background:${item.color}"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  /**
    * Update the Capstan Control Dock telemetry and button labels.
    * @param {import('./capstan.js').Capstan | null} capstan
-   * @param {{ chainState?: string, connecting?: boolean }} [extra]
+   * @param {{ chainState?: string, connecting?: boolean, capacityState?: object }} [extra]
    */
-  updateCapstanDock(capstan, { chainState = 'slack', connecting = false } = {}) {
+  updateCapstanDock(capstan, { chainState = 'slack', connecting = false, capacityState = null } = {}) {
     if (!this.capstanDockEl) return;
     if (!capstan) {
       this.capstanDockEl.classList.add('is-hidden');
@@ -417,6 +501,21 @@ export class GameUI {
     if (this.capstanForceEl) {
       const forcePct = Math.round((capstan.pullPower ?? 1) * 100);
       this.capstanForceEl.textContent = `Force: ${forcePct}%`;
+    }
+    if (this.capstanCapacityEl) {
+      if (capacityState?.enabled) {
+        this.capstanCapacityEl.classList.remove('is-hidden', 'dock-badge--taut', 'dock-badge--high');
+        const availPct = Math.round((capacityState.availableRatio ?? 1) * 100);
+        if (capacityState.overloaded) {
+          this.capstanCapacityEl.textContent = `Cap: ${Math.round(capacityState.capacityScale * 100)}% OVERLOAD`;
+          this.capstanCapacityEl.classList.add('dock-badge--high');
+        } else {
+          this.capstanCapacityEl.textContent = `Avail Cap: ${availPct}%`;
+          if (availPct < 45) this.capstanCapacityEl.classList.add('dock-badge--taut');
+        }
+      } else {
+        this.capstanCapacityEl.classList.add('is-hidden');
+      }
     }
     if (this.capstanChainStateEl) {
       this.capstanChainStateEl.classList.remove('dock-badge--taut', 'dock-badge--high');
@@ -520,6 +619,11 @@ export class GameUI {
       this.launchLevel(this.currentLevelIndex);
     });
     this.completeLevelsBtn?.addEventListener('click', () => this._navigateTo('levels'));
+
+    // Level Failed controls
+    this.failedRetryBtn?.addEventListener('click', () => this.onRestart?.());
+    this.failedLevelsBtn?.addEventListener('click', () => this._navigateTo('levels'));
+    this.failedMenuBtn?.addEventListener('click', () => this._navigateTo('menu'));
 
     this.resetProgressBtn?.addEventListener('click', () => {
       this.progress.reset();

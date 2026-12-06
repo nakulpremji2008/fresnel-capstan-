@@ -6,7 +6,10 @@ import {
   resolveChainEndpoint,
   computeTargetVisibility,
   pointInRect,
-  normalizeAngle
+  normalizeAngle,
+  getAllBerths,
+  getAssignedBerth,
+  areAllBargesDocked
 } from './physics.js';
 import { LEVELS, getLevel } from './levels.js';
 import { Controls } from './controls.js';
@@ -25,7 +28,8 @@ export const GAME_STATES = Object.freeze({
   SETTINGS: 'settings',
   PLAYING: 'playing',
   PAUSED: 'paused',
-  COMPLETED: 'complete'
+  COMPLETED: 'complete',
+  FAILED: 'failed'
 });
 
 const VALID_STATES = new Set(Object.values(GAME_STATES));
@@ -98,6 +102,8 @@ export class Game {
     this.berthHoldTimer = 0;
     this.berthHoldDuration = 1.5;
     this.levelCompleted = false;
+    this.levelFailed = false;
+    this.fogTimeRemaining = null;
     this.tutorial = {
       active: false,
       dismissed: false,
@@ -231,6 +237,8 @@ export class Game {
     this.levelElapsed = 0;
     this.berthHoldTimer = 0;
     this.levelCompleted = false;
+    this.levelFailed = false;
+    this.fogTimeRemaining = typeof this.level.fogDeadline === 'number' ? this.level.fogDeadline : null;
     this.collisions = [];
     this.connectMode = false;
     this.entityMap.clear();
@@ -244,6 +252,9 @@ export class Game {
 
     this.barges = this.level.barges.map((cfg) => {
       const barge = new Barge(cfg);
+      barge.targetBerthId = cfg.targetBerthId ?? null;
+      barge.startX = barge.x;
+      barge.startY = barge.y;
       this.entityMap.set(barge.id, barge);
       return barge;
     });
@@ -281,11 +292,16 @@ export class Game {
     this.selectCapstan(initialCapstan);
     this._syncTutorialUI();
 
+    this.ui.setFogSeverity('normal');
     this.ui.setStatus({
       level: `Level ${this.level.number ?? '1'}: ${this.level.name}`,
       current: `Tide: ${this.level.currentSummary ?? 'Steady'}`,
-      fog: `Fog: ${this.level.fog?.summary ?? 'Clear Skies'}`
+      fog:
+        this.fogTimeRemaining !== null
+          ? `Fog Deadline: ${this._formatCountdown(this.fogTimeRemaining)}`
+          : `Fog: ${this.level.fog?.summary ?? 'Clear Skies'}`
     });
+    this._syncBargeProgress();
 
     if (this.width > 0 && this.height > 0) {
       this.handleResize();
@@ -522,22 +538,51 @@ export class Game {
 
     if (this.state === GAME_STATES.PLAYING) {
       this._syncCapstanDock();
+      this._syncBargeProgress();
       this._updateTutorial();
       this._checkBerthWinCondition(dt);
-      const berth = this.level.harbor?.berthZone;
-      if (berth && this.level.fog?.enabled) {
-        const vis = computeTargetVisibility(
-          berth.x + berth.width * 0.5,
-          berth.y + berth.height * 0.5,
-          this.level,
-          this.capstans,
-          this.effects.elapsed
-        );
+
+      if (this.fogTimeRemaining !== null && !this.levelCompleted && !this.levelFailed) {
+        this.fogTimeRemaining = Math.max(0, this.fogTimeRemaining - dt);
+        if (this.fogTimeRemaining <= 0) {
+          this.levelFailed = true;
+          this.sound.playFailed();
+          this.setState(GAME_STATES.FAILED, { syncUI: false });
+          this.ui.failCurrentLevel('Sea fog closed over the harbor channel before docking completed.');
+        }
+      }
+
+      const berths = getAllBerths(this.level.harbor);
+      const primaryBerth = berths[0] ?? null;
+      const vis =
+        primaryBerth && this.level.fog?.enabled
+          ? computeTargetVisibility(
+              primaryBerth.x + primaryBerth.width * 0.5,
+              primaryBerth.y + primaryBerth.height * 0.5,
+              this.level,
+              this.capstans,
+              this.effects.elapsed
+            )
+          : null;
+
+      if (this.fogTimeRemaining !== null) {
+        const severity =
+          this.fogTimeRemaining <= 15 ? 'danger' : this.fogTimeRemaining <= 30 ? 'warn' : 'normal';
+        this.ui.setFogSeverity(severity);
+        this.ui.setStatus({
+          fog: `Fog Deadline: ${this._formatCountdown(this.fogTimeRemaining)}${
+            vis?.obscured ? ' · Target Obscured' : ''
+          }`
+        });
+      } else if (vis) {
+        this.ui.setFogSeverity('normal');
         this.ui.setStatus({
           fog: vis.obscured
             ? `Fog: ${this.level.fog.summary} (Target Obscured)`
             : `Fog: ${this.level.fog.summary}`
         });
+      } else {
+        this.ui.setFogSeverity('normal');
       }
     }
 
@@ -577,10 +622,10 @@ export class Game {
 
     // 5. Dynamic target indicators & berth docking progress
     this.effects.renderTargetIndicators(ctx, this.level, this.capstans);
-    if (this.berthHoldTimer > 0 && this.level.harbor?.berthZone) {
+    if (this.berthHoldTimer > 0) {
       this.effects.renderBerthHoldProgress(
         ctx,
-        this.level.harbor.berthZone,
+        getAllBerths(this.level.harbor),
         this.berthHoldTimer / this.berthHoldDuration
       );
     }
@@ -894,15 +939,14 @@ export class Game {
   }
 
   /**
-   * Check whether all barges remain steadily inside the target berth zone to win the level.
+   * Check whether all barges remain steadily inside their assigned target berth zones to win the level.
    * @param {number} dt
    */
   _checkBerthWinCondition(dt) {
-    if (this.levelCompleted || this.barges.length === 0) return;
-    const berth = this.level.harbor?.berthZone;
-    if (!berth) return;
+    if (this.levelCompleted || this.levelFailed || this.barges.length === 0) return;
+    if (getAllBerths(this.level.harbor).length === 0) return;
 
-    const allInside = this.barges.every((b) => pointInRect(b, berth));
+    const allInside = areAllBargesDocked(this.barges, this.level.harbor);
     if (allInside) {
       this.berthHoldTimer += dt;
       if (this.berthHoldTimer >= this.berthHoldDuration) {
@@ -1057,7 +1101,48 @@ export class Game {
         }
       }
     }
-    this.ui.updateCapstanDock(cap, { chainState, connecting: this.connectMode });
+    this.ui.updateCapstanDock(cap, {
+      chainState,
+      connecting: this.connectMode,
+      capacityState: this.physics.sharedCapacityState
+    });
+  }
+
+  _syncBargeProgress() {
+    if (this.barges.length <= 1 && !this.level.sharedCapacity) {
+      this.ui.updateBargeProgress([]);
+      return;
+    }
+
+    const berths = getAllBerths(this.level.harbor);
+    const items = this.barges.map((barge) => {
+      const berth = getAssignedBerth(barge, this.level.harbor);
+      if (!berth) return null;
+      const bx = berth.x + berth.width * 0.5;
+      const by = berth.y + berth.height * 0.5;
+      const startDist = Math.max(1, Math.hypot(bx - (barge.startX ?? barge.x), by - (barge.startY ?? barge.y)));
+      const curDist = Math.hypot(bx - barge.x, by - barge.y);
+      const docked = pointInRect(barge, berth);
+      const wrongDock = !docked && berths.some((b) => b.id !== berth.id && pointInRect(barge, b));
+      return {
+        id: barge.id,
+        name: barge.name,
+        color: berth.color ?? (barge.id === 'barge-alpha' ? '#f6c95d' : '#38bdf8'),
+        berthLabel: berth.label ?? 'BERTH',
+        progress: docked ? 1 : Math.max(0, Math.min(1, 1 - curDist / startDist)),
+        docked,
+        wrongDock
+      };
+    });
+
+    this.ui.updateBargeProgress(items.filter(Boolean));
+  }
+
+  _formatCountdown(seconds) {
+    const clamped = Math.max(0, Math.ceil(seconds));
+    const mins = Math.floor(clamped / 60);
+    const secs = clamped % 60;
+    return `${mins}:${String(secs).padStart(2, '0')}`;
   }
 
   _updatePointerHover() {
@@ -1082,7 +1167,11 @@ export class Game {
     }
 
     if (key === 'r') {
-      if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
+      if (
+        this.state === GAME_STATES.PLAYING ||
+        this.state === GAME_STATES.PAUSED ||
+        this.state === GAME_STATES.FAILED
+      ) {
         this.restart();
       }
       return;

@@ -1,7 +1,8 @@
 import {
   evaluateCurrentState,
   getFogBandPosition,
-  computeTargetVisibility
+  computeTargetVisibility,
+  getAllBerths
 } from './physics.js';
 
 /**
@@ -464,25 +465,28 @@ export class EffectsLayer {
    * @param {{ x: number, y: number, width: number, height: number }} berth
    * @param {number} ratio 0..1
    */
-  renderBerthHoldProgress(ctx, berth, ratio) {
-    if (!berth || ratio <= 0.01) return;
-    const cx = berth.x + berth.width * 0.5;
-    const cy = berth.y + berth.height * 0.5;
-    const r = 30;
+  renderBerthHoldProgress(ctx, berthsOrBerth, ratio) {
+    if (!berthsOrBerth || ratio <= 0.01) return;
+    const list = Array.isArray(berthsOrBerth) ? berthsOrBerth : [berthsOrBerth];
+    for (const berth of list) {
+      const cx = berth.x + berth.width * 0.5;
+      const cy = berth.y + berth.height * 0.5;
+      const r = 30;
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * Math.min(1, ratio));
-    ctx.strokeStyle = '#5eead4';
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.stroke();
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * Math.min(1, ratio));
+      ctx.strokeStyle = berth.color ?? '#5eead4';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.stroke();
 
-    ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#99f6e4';
-    ctx.fillText(`SECURING ${Math.round(ratio * 100)}%`, cx, cy + r + 14);
-    ctx.restore();
+      ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(`SECURING ${Math.round(ratio * 100)}%`, cx, cy + r + 14);
+      ctx.restore();
+    }
   }
 
   /**
@@ -574,8 +578,10 @@ export class EffectsLayer {
     ctx.stroke();
     ctx.restore();
 
-    // 4. Marked Cargo Berth water zone
-    this._renderBerthZone(ctx, harbor.berthZone);
+    // 4. Marked Cargo Berth water zones
+    for (const berth of getAllBerths(harbor)) {
+      this._renderBerthZone(ctx, berth);
+    }
 
     // 5. Harbor stone quay wall
     const q = harbor.quayWall;
@@ -1010,90 +1016,105 @@ export class EffectsLayer {
    * @returns {{ fogDensity: number, beaconLight: number, visibility: number, obscured: boolean }}
    */
   renderTargetIndicators(ctx, level, capstans = []) {
-    const berth = level?.harbor?.berthZone;
-    if (!berth) {
+    const berths = getAllBerths(level?.harbor);
+    if (berths.length === 0) {
       return { fogDensity: 0, beaconLight: 0, visibility: 1, obscured: false };
     }
 
-    const cx = berth.x + berth.width * 0.5;
-    const cy = berth.y + berth.height * 0.5;
-    const vis = computeTargetVisibility(cx, cy, level, capstans, this.elapsed);
+    let primaryVis = { fogDensity: 0, beaconLight: 0, visibility: 1, obscured: false };
 
-    const pulse = 0.78 + 0.22 * Math.sin(this.elapsed * 2.8);
-    const alpha = Math.max(0.14, vis.visibility * pulse);
-    const bracketColor = vis.beaconLight > 0.25
-      ? `rgba(253, 224, 71, ${Math.min(1, alpha + 0.15).toFixed(3)})`
-      : `rgba(94, 234, 212, ${alpha.toFixed(3)})`;
+    for (let idx = 0; idx < berths.length; idx++) {
+      const berth = berths[idx];
+      const cx = berth.x + berth.width * 0.5;
+      const cy = berth.y + berth.height * 0.5;
+      const vis = computeTargetVisibility(cx, cy, level, capstans, this.elapsed);
+      if (idx === 0) primaryVis = vis;
 
-    ctx.save();
+      const pulse = 0.78 + 0.22 * Math.sin(this.elapsed * 2.8 + idx);
+      const alpha = Math.max(0.14, vis.visibility * pulse);
+      const baseRgb = berth.color === '#f6c95d'
+        ? '246, 201, 93'
+        : berth.color === '#38bdf8'
+          ? '56, 189, 248'
+          : '94, 234, 212';
+      const bracketColor = vis.beaconLight > 0.25
+        ? `rgba(253, 224, 71, ${Math.min(1, alpha + 0.15).toFixed(3)})`
+        : `rgba(${baseRgb}, ${alpha.toFixed(3)})`;
 
-    // 1. Target docking corner brackets
-    const pad = 8;
-    const arm = 18;
-    const x0 = berth.x + pad;
-    const y0 = berth.y + pad;
-    const x1 = berth.x + berth.width - pad;
-    const y1 = berth.y + berth.height - pad;
+      ctx.save();
 
-    ctx.strokeStyle = bracketColor;
-    ctx.lineWidth = vis.beaconLight > 0.25 ? 2.6 : 2;
-    ctx.beginPath();
-    // Top-left
-    ctx.moveTo(x0, y0 + arm);
-    ctx.lineTo(x0, y0);
-    ctx.lineTo(x0 + arm, y0);
-    // Top-right
-    ctx.moveTo(x1 - arm, y0);
-    ctx.lineTo(x1, y0);
-    ctx.lineTo(x1, y0 + arm);
-    // Bottom-right
-    ctx.moveTo(x1, y1 - arm);
-    ctx.lineTo(x1, y1);
-    ctx.lineTo(x1 - arm, y1);
-    // Bottom-left
-    ctx.moveTo(x0 + arm, y1);
-    ctx.lineTo(x0, y1);
-    ctx.lineTo(x0, y1 - arm);
-    ctx.stroke();
+      // 1. Target docking corner brackets
+      const pad = 8;
+      const arm = 18;
+      const x0 = berth.x + pad;
+      const y0 = berth.y + pad;
+      const x1 = berth.x + berth.width - pad;
+      const y1 = berth.y + berth.height - pad;
 
-    // 2. Concentric target beacon ring at berth center
-    const ringR = 20 + Math.sin(this.elapsed * 2.4) * 3;
-    ctx.beginPath();
-    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-    ctx.strokeStyle = bracketColor;
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = bracketColor;
-    ctx.fill();
-
-    // 3. Approach alignment chevrons just outside berth mouth
-    const entryX = berth.x - 14;
-    for (let i = 0; i < 2; i++) {
-      const shift = ((this.elapsed * 18 + i * 14) % 28) - 14;
+      ctx.strokeStyle = bracketColor;
+      ctx.lineWidth = vis.beaconLight > 0.25 ? 2.6 : 2;
       ctx.beginPath();
-      ctx.moveTo(entryX + shift - 5, cy - 8);
-      ctx.lineTo(entryX + shift + 3, cy);
-      ctx.lineTo(entryX + shift - 5, cy + 8);
-      ctx.strokeStyle = `rgba(94, 234, 212, ${(alpha * 0.75).toFixed(3)})`;
-      ctx.lineWidth = 2;
+      ctx.moveTo(x0, y0 + arm);
+      ctx.lineTo(x0, y0);
+      ctx.lineTo(x0 + arm, y0);
+      ctx.moveTo(x1 - arm, y0);
+      ctx.lineTo(x1, y0);
+      ctx.lineTo(x1, y0 + arm);
+      ctx.moveTo(x1, y1 - arm);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x1 - arm, y1);
+      ctx.moveTo(x0 + arm, y1);
+      ctx.lineTo(x0, y1);
+      ctx.lineTo(x0, y1 - arm);
       ctx.stroke();
+
+      // 2. Concentric target beacon ring at berth center
+      const ringR = 20 + Math.sin(this.elapsed * 2.4 + idx) * 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = bracketColor;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = bracketColor;
+      ctx.fill();
+
+      // 3. Approach alignment chevrons just outside berth mouth
+      const entryX = berth.x - 14;
+      for (let i = 0; i < 2; i++) {
+        const shift = ((this.elapsed * 18 + i * 14) % 28) - 14;
+        ctx.beginPath();
+        ctx.moveTo(entryX + shift - 5, cy - 8);
+        ctx.lineTo(entryX + shift + 3, cy);
+        ctx.lineTo(entryX + shift - 5, cy + 8);
+        ctx.strokeStyle = `rgba(${baseRgb}, ${(alpha * 0.75).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // 4. Target label & assigned vessel name
+      ctx.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const assignedBarge = berth.assignedBargeId
+        ? level.barges?.find((b) => b.id === berth.assignedBargeId)?.name
+        : null;
+      const labelText = vis.obscured
+        ? 'TARGET OBSCURED'
+        : assignedBarge
+          ? `${berth.label} (${assignedBarge})`
+          : `TARGET: ${berth.label}`;
+      ctx.fillStyle = vis.obscured
+        ? `rgba(186, 214, 230, ${(alpha * 0.85).toFixed(3)})`
+        : bracketColor;
+      ctx.fillText(labelText, cx, cy - ringR - 11);
+
+      ctx.restore();
     }
 
-    // 4. Target label (dims strongly when obscured by fog)
-    ctx.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const labelText = vis.obscured ? 'TARGET OBSCURED' : `TARGET: ${berth.label}`;
-    ctx.fillStyle = vis.obscured
-      ? `rgba(186, 214, 230, ${(alpha * 0.85).toFixed(3)})`
-      : bracketColor;
-    ctx.fillText(labelText, cx, cy - ringR - 11);
-
-    ctx.restore();
-    return vis;
+    return primaryVis;
   }
 
   /**

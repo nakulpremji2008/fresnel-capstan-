@@ -696,6 +696,14 @@ export class PhysicsWorld {
     this.maxChainConnectDistance = 580;
     this.currentCoupling = 1.85;
     this.lastCollisions = [];
+    this.sharedCapacityState = {
+      enabled: false,
+      usedRatio: 0,
+      availableRatio: 1,
+      capacityScale: 1,
+      activeBarges: 0,
+      overloaded: false
+    };
   }
 
   /**
@@ -854,10 +862,10 @@ export class PhysicsWorld {
       this._applyCurrentForces(barges, level.currents, elapsed);
     }
 
-    // 2. Step dynamic anchor chains & accumulate chain pulling forces on barges
+    // 2. Step dynamic anchor chains, shared operating capacity & pulling forces
     const activeChains = chains ?? level.chains ?? [];
     if (entityMap && Array.isArray(activeChains)) {
-      this._stepChainsAndPullForces(dt, activeChains, entityMap);
+      this._stepChainsAndPullForces(dt, activeChains, entityMap, level.sharedCapacity ?? null);
     }
 
     // 3. Integrate barge mass, momentum, drag, friction, and ocean resistance
@@ -924,8 +932,13 @@ export class PhysicsWorld {
    * @param {number} dt
    * @param {Array<AnchorChain>} chains
    * @param {Map<string, GameObject>} entityMap
+   * @param {{ maxLoad?: number, minScale?: number } | null} [sharedCapacity=null]
    */
-  _stepChainsAndPullForces(dt, chains, entityMap) {
+  _stepChainsAndPullForces(dt, chains, entityMap, sharedCapacity = null) {
+    const chainSpecs = [];
+    const bargeDemands = new Map();
+
+    // Pass 1: Step segments, compute capstan power, and measure per-barge capacity load
     for (const chain of chains) {
       const p1 = resolveChainEndpoint(chain.from, entityMap);
       const p2 = resolveChainEndpoint(chain.to, entityMap);
@@ -960,6 +973,54 @@ export class PhysicsWorld {
       }
       const capstanPower = capstanCount > 0 ? capstanPowerSum / capstanCount : 1.0;
 
+      if (force > 0.01) {
+        for (const ref of [chain.from, chain.to]) {
+          if (ref?.type === 'bargeBow' || ref?.type === 'bargeStern') {
+            const load = (tension * 52 + 16) * capstanPower;
+            bargeDemands.set(ref.id, Math.max(bargeDemands.get(ref.id) ?? 0, load));
+          }
+        }
+      }
+
+      chainSpecs.push({ chain, p1, p2, force, capstanPower });
+    }
+
+    // Pass 2: Evaluate shared capstan operating capacity
+    let capacityScale = 1.0;
+    if (sharedCapacity) {
+      const maxLoad = sharedCapacity.maxLoad ?? 100;
+      const minScale = sharedCapacity.minScale ?? 0.25;
+      const activeBarges = bargeDemands.size;
+      let rawLoad = 0;
+      for (const val of bargeDemands.values()) rawLoad += val;
+
+      const effectiveDemand = activeBarges >= 2 ? rawLoad * 1.45 : rawLoad * 0.78;
+      capacityScale =
+        activeBarges >= 2 && effectiveDemand > maxLoad
+          ? Math.max(minScale, Math.min(1, maxLoad / effectiveDemand))
+          : 1.0;
+
+      this.sharedCapacityState = {
+        enabled: true,
+        usedRatio: Math.max(0, Math.min(1.5, effectiveDemand / maxLoad)),
+        availableRatio: Math.max(0, Math.min(1, 1 - effectiveDemand / maxLoad)),
+        capacityScale,
+        activeBarges,
+        overloaded: activeBarges >= 2 && effectiveDemand > maxLoad
+      };
+    } else {
+      this.sharedCapacityState = {
+        enabled: false,
+        usedRatio: 0,
+        availableRatio: 1,
+        capacityScale: 1,
+        activeBarges: bargeDemands.size,
+        overloaded: false
+      };
+    }
+
+    // Pass 3: Apply scaled pulling force to barges
+    for (const { chain, p1, p2, force, capstanPower } of chainSpecs) {
       if (force <= 0.01) continue;
 
       const applyToRef = (bargeRef, bargePt, anchorPt) => {
@@ -973,8 +1034,8 @@ export class PhysicsWorld {
         const ux = pullDx / pullLen;
         const uy = pullDy / pullLen;
 
-        // Scale pulling force by barge mass and capstan winch pulling power
-        const pullForce = force * (barge.mass ?? 1) * 1.15 * capstanPower;
+        // Scale pulling force by barge mass, capstan winch power, and shared capacity
+        const pullForce = force * (barge.mass ?? 1) * 1.15 * capstanPower * capacityScale;
         if (typeof barge.applyForce === 'function') {
           barge.applyForce(ux * pullForce, uy * pullForce, bargePt, 'chain');
         } else {
@@ -1078,13 +1139,58 @@ export class PhysicsWorld {
         }
       }
 
-      if (level.harbor?.berthZone && pointInRect(barge, level.harbor.berthZone)) {
-        events.push({ type: 'barge-in-berth', a: barge, berth: level.harbor.berthZone });
+      for (const berth of getAllBerths(level.harbor)) {
+        if (pointInRect(barge, berth)) {
+          events.push({ type: 'barge-in-berth', a: barge, berth });
+        }
       }
     }
 
     return events;
   }
+}
+
+/**
+ * Return all berth definitions for a harbor (supports single or dual/multi-berth levels).
+ * @param {object} harbor
+ * @returns {Array<object>}
+ */
+export function getAllBerths(harbor) {
+  if (!harbor) return [];
+  if (Array.isArray(harbor.berths) && harbor.berths.length > 0) {
+    return harbor.berths;
+  }
+  return harbor.berthZone ? [harbor.berthZone] : [];
+}
+
+/**
+ * Resolve the assigned target dock for a given barge.
+ * @param {object} barge
+ * @param {object} harbor
+ * @returns {object | null}
+ */
+export function getAssignedBerth(barge, harbor) {
+  const berths = getAllBerths(harbor);
+  if (berths.length === 0) return null;
+  if (barge.targetBerthId) {
+    const match = berths.find((b) => b.id === barge.targetBerthId || b.assignedBargeId === barge.id);
+    if (match) return match;
+  }
+  return berths[0];
+}
+
+/**
+ * Check whether every barge is inside its assigned target dock.
+ * @param {Array<object>} barges
+ * @param {object} harbor
+ * @returns {boolean}
+ */
+export function areAllBargesDocked(barges, harbor) {
+  if (!barges || barges.length === 0) return false;
+  return barges.every((barge) => {
+    const berth = getAssignedBerth(barge, harbor);
+    return berth ? pointInRect(barge, berth) : false;
+  });
 }
 
 /**

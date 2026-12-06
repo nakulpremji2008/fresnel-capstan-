@@ -835,6 +835,78 @@ body {
   color: #cbd5e1;
 }
 
+/* Individual Barge Progress Panel */
+.barge-progress-panel {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  width: min(260px, calc(100% - 1.3rem));
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 10px;
+  background: rgba(7, 19, 30, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(124, 198, 226, 0.28);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.barge-prog-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.barge-prog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.barge-prog-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.barge-prog-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.barge-prog-status {
+  color: var(--text-muted);
+}
+
+.barge-prog-status.is-docked {
+  color: var(--accent-prism);
+  font-weight: 700;
+}
+
+.barge-prog-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(15, 34, 51, 0.9);
+  overflow: hidden;
+  border: 1px solid rgba(124, 198, 226, 0.16);
+}
+
+.barge-prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.15s ease;
+}
+
 @keyframes lockedShake {
   0%,
   100% {

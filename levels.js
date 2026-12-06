@@ -205,17 +205,19 @@ export const LEVELS = [
     number: 2,
     name: 'Advanced Capstan Navigation',
     difficulty: 'Normal',
-    description: 'Thread twin capstan relays between granite shoals and steady cross-currents.',
+    description: 'Leapfrog multi-node capstans across strong shifting currents before the fog deadline.',
+    fogDeadline: 95,
     worldSize: { width: 1200, height: 720 },
-    weather: { waveAmp: 1.15, fogAlpha: 0.04 },
+    weather: { waveAmp: 1.22, fogAlpha: 0.06 },
     fog: {
       enabled: true,
-      intensity: 0.48,
-      ambientHaze: 0.06,
-      summary: 'Light Fog Bands',
+      intensity: 0.62,
+      ambientHaze: 0.1,
+      summary: 'Refraction Fog Bands',
       bands: [
-        { x0: 840, y0: 360, width: 280, height: 420, vx: 24, vy: 0, angle: -0.18, density: 0.95, waveAmp: 14, waveFreq: 0.45, phase: 0 },
-        { x0: 380, y0: 260, width: 250, height: 360, vx: 18, vy: 6, angle: 0.2, density: 0.8, waveAmp: 12, waveFreq: 0.5, phase: 1.9 }
+        { x0: 860, y0: 375, width: 290, height: 440, vx: 26, vy: 0, angle: -0.18, density: 1.0, waveAmp: 14, waveFreq: 0.48, phase: 0 },
+        { x0: 540, y0: 270, width: 260, height: 370, vx: 20, vy: 8, angle: 0.2, density: 0.85, waveAmp: 12, waveFreq: 0.52, phase: 1.9 },
+        { x0: 240, y0: 470, width: 240, height: 320, vx: 22, vy: -8, angle: -0.14, density: 0.78, waveAmp: 12, waveFreq: 0.45, phase: 3.4 }
       ]
     },
 
@@ -255,28 +257,28 @@ export const LEVELS = [
       baseRadius: 42,
       towerRadius: 25,
       beamAngle: 0.85,
-      beamSpeed: 0.32,
-      beamRange: 880,
+      beamSpeed: 0.34,
+      beamRange: 910,
       beamSpread: 0.18
     },
 
     harbor: {
       quayWall: { x: 1012, y: 190, width: 52, height: 375 },
       docks: [
-        { x: 842, y: 225, width: 180, height: 36, orientation: 'horizontal' },
-        { x: 838, y: 495, width: 186, height: 38, orientation: 'horizontal' }
+        { x: 815, y: 225, width: 205, height: 36, orientation: 'horizontal' },
+        { x: 815, y: 495, width: 205, height: 38, orientation: 'horizontal' }
       ],
-      berthZone: { x: 832, y: 292, width: 172, height: 170, label: 'BERTH 02' },
+      berthZone: { x: 815, y: 292, width: 170, height: 170, label: 'BERTH 02' },
       bollards: [
-        { x: 858, y: 243 },
+        { x: 842, y: 243 },
         { x: 948, y: 243 },
-        { x: 858, y: 514 },
+        { x: 842, y: 514 },
         { x: 948, y: 514 }
       ],
       lanterns: [
-        { x: 852, y: 230 },
+        { x: 836, y: 230 },
         { x: 992, y: 230 },
-        { x: 850, y: 528 },
+        { x: 836, y: 528 },
         { x: 992, y: 528 }
       ]
     },
@@ -285,15 +287,17 @@ export const LEVELS = [
       {
         id: 'capstan-north',
         label: 'Node B1',
-        x: 472,
-        y: 235,
-        radius: 28,
+        x: 535,
+        y: 305,
+        radius: 27,
         angle: 0.25,
         spinSpeed: 0,
-        nodeMode: 'two-node',
-        attachmentCount: 2,
+        nodeMode: 'multi-node',
+        attachmentCount: 3,
         ratchetDirection: 1,
+        pullPower: 1.25,
         chainMode: 'haul',
+        repositionable: true,
         beamSpread: 0.15,
         beamRange: 320,
         prismColor: '#5eead4'
@@ -301,18 +305,38 @@ export const LEVELS = [
       {
         id: 'capstan-south',
         label: 'Node B2',
-        x: 528,
-        y: 515,
-        radius: 28,
+        x: 475,
+        y: 495,
+        radius: 27,
         angle: -0.65,
         spinSpeed: 0,
-        nodeMode: 'two-node',
-        attachmentCount: 2,
+        nodeMode: 'multi-node',
+        attachmentCount: 3,
         ratchetDirection: -1,
-        chainMode: 'haul',
+        pullPower: 1.15,
+        chainMode: 'payout',
+        repositionable: true,
         beamSpread: 0.16,
         beamRange: 330,
         prismColor: '#f6c95d'
+      },
+      {
+        id: 'capstan-harbor',
+        label: 'Node B3',
+        x: 1002,
+        y: 377,
+        radius: 26,
+        angle: 2.38,
+        spinSpeed: 0,
+        nodeMode: 'multi-node',
+        attachmentCount: 3,
+        ratchetDirection: 1,
+        pullPower: 1.35,
+        chainMode: 'haul',
+        repositionable: true,
+        beamSpread: 0.16,
+        beamRange: 360,
+        prismColor: '#5eead4'
       }
     ],
 
@@ -320,11 +344,12 @@ export const LEVELS = [
       {
         id: 'barge-nav',
         name: 'MV KESTREL',
-        x: 650,
-        y: 358,
-        angle: -0.22,
+        x: 410,
+        y: 392,
+        angle: 0.04,
         length: 122,
         width: 50,
+        mass: 2.5,
         hullColor: '#254a63',
         trimColor: '#38bdf8',
         cargoStyle: 'containers'
@@ -332,67 +357,75 @@ export const LEVELS = [
     ],
 
     buoys: [
-      { id: 'buoy-narrows-1', x: 645, y: 165, radius: 13 },
-      { id: 'buoy-narrows-2', x: 745, y: 565, radius: 13 }
+      { id: 'buoy-narrows-1', x: 815, y: 165, radius: 13 },
+      { id: 'buoy-narrows-2', x: 745, y: 585, radius: 13 }
     ],
 
     chains: [
       {
         from: { type: 'capstan', id: 'capstan-north', slot: 0 },
-        to: { type: 'bargeStern', id: 'barge-nav' },
+        to: { type: 'bargeBow', id: 'barge-nav' },
         sag: 20
       },
       {
         from: { type: 'capstan', id: 'capstan-south', slot: 0 },
         to: { type: 'bargeStern', id: 'barge-nav' },
+        sag: 22
+      },
+      {
+        from: { type: 'capstan', id: 'capstan-north', slot: 2 },
+        to: { type: 'capstan', id: 'capstan-south', slot: 2 },
         sag: 24
       },
       {
-        from: { type: 'bargeBow', id: 'barge-nav' },
-        to: { type: 'point', x: 858, y: 243 },
+        from: { type: 'capstan', id: 'capstan-harbor', slot: 0 },
+        to: { type: 'buoy', id: 'buoy-narrows-1' },
         sag: 24
       }
     ],
 
-    currentSummary: 'Pulsing Cross-Tide',
+    currentSummary: 'Strong Shifting Currents',
     currents: [
       {
-        id: 'current-narrows-mid',
-        label: 'PULSING 2.8 KT',
-        pattern: 'pulsing',
-        frequency: 0.7,
+        id: 'current-narrows-main',
+        label: 'SHIFTING 3.6 KT',
+        pattern: 'shifting',
+        frequency: 0.85,
         phase: 0,
+        shiftAmp: 20,
         points: [
-          { x: 375, y: 292 },
-          { x: 535, y: 332 },
-          { x: 675, y: 368 },
-          { x: 825, y: 386 }
+          { x: 840, y: 355 },
+          { x: 655, y: 385 },
+          { x: 490, y: 405 },
+          { x: 375, y: 420 }
         ],
-        width: 104,
-        speed: 34
+        width: 124,
+        speed: 44
       },
       {
-        id: 'current-narrows-low',
-        label: 'SHOAL SWELL',
-        pattern: 'pulsing',
-        frequency: 0.7,
-        phase: 1.8,
+        id: 'current-narrows-cross',
+        label: 'SHOAL CROSS-DRIFT',
+        pattern: 'shifting',
+        frequency: 0.75,
+        phase: 1.4,
+        shiftAmp: 18,
         points: [
-          { x: 215, y: 575 },
-          { x: 455, y: 595 },
-          { x: 715, y: 495 },
-          { x: 910, y: 565 }
+          { x: 560, y: 165 },
+          { x: 635, y: 310 },
+          { x: 675, y: 455 },
+          { x: 710, y: 595 }
         ],
-        width: 78,
+        width: 96,
         speed: 48
       }
     ],
 
     rocks: [
-      { x: 585, y: 245, radius: 27, seed: 101 },
-      { x: 622, y: 268, radius: 17, seed: 109 },
-      { x: 350, y: 565, radius: 30, seed: 127 },
-      { x: 785, y: 455, radius: 25, seed: 139 },
+      { x: 580, y: 220, radius: 27, seed: 101 },
+      { x: 616, y: 244, radius: 17, seed: 109 },
+      { x: 605, y: 520, radius: 28, seed: 127 },
+      { x: 745, y: 220, radius: 22, seed: 139 },
+      { x: 765, y: 535, radius: 24, seed: 149 },
       { x: 145, y: 465, radius: 32, seed: 151 }
     ]
   },
@@ -402,13 +435,17 @@ export const LEVELS = [
     number: 3,
     name: 'Dual Barge Challenge',
     difficulty: 'Medium',
-    description: 'Coordinate two heavy cargo barges simultaneously across opposing harbor lanes.',
+    description: 'Coordinate two heavy barges across separate routes under shared capstan capacity.',
+    sharedCapacity: {
+      maxLoad: 100,
+      minScale: 0.25
+    },
     worldSize: { width: 1200, height: 720 },
     weather: { waveAmp: 1.25, fogAlpha: 0.08 },
     fog: {
       enabled: true,
-      intensity: 0.64,
-      ambientHaze: 0.11,
+      intensity: 0.62,
+      ambientHaze: 0.1,
       summary: 'Drifting Fog Banks',
       bands: [
         { x0: 880, y0: 375, width: 320, height: 460, vx: 32, vy: -8, angle: -0.22, density: 1.0, waveAmp: 16, waveFreq: 0.55, phase: 0.4 },
@@ -464,70 +501,99 @@ export const LEVELS = [
     },
 
     harbor: {
-      quayWall: { x: 1012, y: 205, width: 52, height: 355 },
+      quayWall: { x: 1012, y: 125, width: 52, height: 495 },
       docks: [
-        { x: 838, y: 245, width: 184, height: 36, orientation: 'horizontal' },
-        { x: 822, y: 475, width: 204, height: 40, orientation: 'horizontal' }
+        { x: 805, y: 125, width: 215, height: 34, orientation: 'horizontal' },
+        { x: 795, y: 342, width: 225, height: 36, orientation: 'horizontal' },
+        { x: 805, y: 585, width: 215, height: 36, orientation: 'horizontal' }
       ],
-      berthZone: { x: 825, y: 305, width: 176, height: 145, label: 'BERTH 03' },
+      berthZone: { x: 805, y: 175, width: 170, height: 145, label: 'BERTH 03-N' },
+      berths: [
+        {
+          id: 'berth-north',
+          x: 805,
+          y: 175,
+          width: 170,
+          height: 145,
+          label: 'BERTH 03-N',
+          color: '#f6c95d',
+          assignedBargeId: 'barge-alpha'
+        },
+        {
+          id: 'berth-south',
+          x: 805,
+          y: 412,
+          width: 170,
+          height: 145,
+          label: 'BERTH 03-S',
+          color: '#38bdf8',
+          assignedBargeId: 'barge-beta'
+        }
+      ],
       bollards: [
-        { x: 856, y: 263 },
-        { x: 942, y: 263 },
-        { x: 842, y: 495 },
-        { x: 938, y: 495 }
+        { x: 830, y: 142 },
+        { x: 942, y: 142 },
+        { x: 830, y: 360 },
+        { x: 942, y: 360 },
+        { x: 830, y: 603 },
+        { x: 942, y: 603 }
       ],
       lanterns: [
-        { x: 848, y: 250 },
-        { x: 992, y: 250 },
-        { x: 834, y: 510 },
-        { x: 992, y: 510 }
+        { x: 825, y: 132 },
+        { x: 992, y: 132 },
+        { x: 815, y: 360 },
+        { x: 825, y: 598 },
+        { x: 992, y: 598 }
       ]
     },
 
     capstans: [
       {
-        id: 'capstan-dual-a',
-        label: 'Node C1',
-        x: 525,
-        y: 350,
-        radius: 30,
-        angle: -0.45,
+        id: 'capstan-dual-n',
+        label: 'Node C1 (North)',
+        x: 998,
+        y: 247,
+        radius: 26,
+        angle: Math.PI,
         spinSpeed: 0,
         nodeMode: 'multi-node',
         attachmentCount: 3,
         ratchetDirection: 1,
+        pullPower: 1.25,
+        chainMode: 'haul',
+        beamSpread: 0.16,
+        beamRange: 340,
+        prismColor: '#f6c95d'
+      },
+      {
+        id: 'capstan-dual-s',
+        label: 'Node C2 (South)',
+        x: 998,
+        y: 484,
+        radius: 26,
+        angle: Math.PI,
+        spinSpeed: 0,
+        nodeMode: 'multi-node',
+        attachmentCount: 3,
+        ratchetDirection: -1,
+        pullPower: 1.25,
         chainMode: 'haul',
         beamSpread: 0.16,
         beamRange: 340,
         prismColor: '#5eead4'
       },
       {
-        id: 'capstan-dual-b',
-        label: 'Node C2',
-        x: 362,
-        y: 486,
-        radius: 26,
-        angle: -0.78,
-        spinSpeed: 0,
-        nodeMode: 'multi-node',
-        attachmentCount: 3,
-        ratchetDirection: -1,
-        chainMode: 'haul',
-        beamSpread: 0.15,
-        beamRange: 280,
-        prismColor: '#f6c95d'
-      },
-      {
-        id: 'capstan-dual-c',
-        label: 'Node C3',
-        x: 425,
-        y: 195,
-        radius: 26,
+        id: 'capstan-dual-mid',
+        label: 'Node C3 (Relay)',
+        x: 645,
+        y: 360,
+        radius: 27,
         angle: 0.35,
         spinSpeed: 0,
         nodeMode: 'multi-node',
         attachmentCount: 3,
         ratchetDirection: 1,
+        pullPower: 1.15,
         chainMode: 'haul',
         beamSpread: 0.15,
         beamRange: 290,
@@ -539,88 +605,90 @@ export const LEVELS = [
       {
         id: 'barge-alpha',
         name: 'MV FERRUM',
-        x: 685,
-        y: 255,
-        angle: -0.18,
+        targetBerthId: 'berth-north',
+        x: 470,
+        y: 235,
+        angle: 0.04,
         length: 118,
         width: 50,
+        mass: 2.3,
         hullColor: '#254a63',
-        trimColor: '#d97706',
+        trimColor: '#f6c95d',
         cargoStyle: 'crates'
       },
       {
         id: 'barge-beta',
         name: 'MV SILTWIND',
-        x: 590,
-        y: 525,
-        angle: 0.14,
-        length: 126,
+        targetBerthId: 'berth-south',
+        x: 455,
+        y: 505,
+        angle: -0.04,
+        length: 124,
         width: 52,
+        mass: 2.4,
         hullColor: '#214159',
         trimColor: '#38bdf8',
         cargoStyle: 'containers'
       }
     ],
 
-    buoys: [{ id: 'buoy-dual', x: 782, y: 145, radius: 13 }],
+    buoys: [
+      { id: 'buoy-dual-n', x: 760, y: 110, radius: 13 },
+      { id: 'buoy-dual-s', x: 720, y: 635, radius: 13 }
+    ],
 
     chains: [
       {
-        from: { type: 'capstan', id: 'capstan-dual-a', slot: 0 },
+        from: { type: 'capstan', id: 'capstan-dual-n', slot: 0 },
         to: { type: 'bargeBow', id: 'barge-alpha' },
         sag: 18
       },
       {
-        from: { type: 'capstan', id: 'capstan-dual-c', slot: 1 },
-        to: { type: 'bargeStern', id: 'barge-alpha' },
-        sag: 22
-      },
-      {
-        from: { type: 'bargeStern', id: 'barge-alpha' },
-        to: { type: 'buoy', id: 'buoy-dual' },
-        sag: 26
-      },
-      {
-        from: { type: 'capstan', id: 'capstan-dual-b', slot: 0 },
+        from: { type: 'capstan', id: 'capstan-dual-s', slot: 0 },
         to: { type: 'bargeBow', id: 'barge-beta' },
+        sag: 18
+      },
+      {
+        from: { type: 'capstan', id: 'capstan-dual-mid', slot: 0 },
+        to: { type: 'buoy', id: 'buoy-dual-n' },
         sag: 22
       },
       {
-        from: { type: 'bargeStern', id: 'barge-beta' },
-        to: { type: 'point', x: 842, y: 495 },
-        sag: 28
+        from: { type: 'capstan', id: 'capstan-dual-mid', slot: 2 },
+        to: { type: 'buoy', id: 'buoy-dual-s' },
+        sag: 22
       }
     ],
 
-    currentSummary: 'Alternating Tidal Lanes',
+    currentSummary: 'Opposing Route Currents',
     currents: [
       {
         id: 'current-dual-north',
-        label: 'STEADY 3.0 KT',
+        label: 'NORTH ROUTE: WNW 3.0 KT',
         pattern: 'steady',
         points: [
-          { x: 390, y: 205 },
-          { x: 555, y: 238 },
-          { x: 715, y: 262 },
-          { x: 875, y: 295 }
+          { x: 880, y: 255 },
+          { x: 690, y: 242 },
+          { x: 500, y: 228 },
+          { x: 375, y: 220 }
         ],
-        width: 98,
-        speed: 38
+        width: 102,
+        speed: 34
       },
       {
         id: 'current-dual-south',
-        label: 'TIDAL REVERSAL',
+        label: 'SOUTH ROUTE: TIDAL REV',
         pattern: 'alternating',
-        frequency: 0.45,
+        frequency: 0.48,
         phase: 0,
         points: [
-          { x: 265, y: 525 },
-          { x: 455, y: 538 },
-          { x: 645, y: 520 },
-          { x: 835, y: 505 }
+          { x: 355, y: 515 },
+          { x: 525, y: 522 },
+          { x: 695, y: 498 },
+          { x: 870, y: 485 }
         ],
-        width: 104,
-        speed: 44
+        width: 106,
+        speed: 42
       }
     ],
 
@@ -629,8 +697,8 @@ export const LEVELS = [
       { x: 472, y: 132, radius: 16, seed: 23 },
       { x: 112, y: 448, radius: 34, seed: 37 },
       { x: 265, y: 595, radius: 28, seed: 53 },
-      { x: 752, y: 642, radius: 32, seed: 67 },
-      { x: 892, y: 108, radius: 24, seed: 83 }
+      { x: 752, y: 642, radius: 26, seed: 67 },
+      { x: 615, y: 120, radius: 22, seed: 83 }
     ]
   },
 
