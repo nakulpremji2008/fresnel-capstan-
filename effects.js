@@ -55,6 +55,28 @@ export class SoundManager {
     }
   }
 
+  /**
+   * Play a rising triad chime when completing a level.
+   */
+  playComplete() {
+    if (!this.enabled) return;
+    this._tone({ freq: 440, endFreq: 554.37, duration: 0.14, gain: 0.055, type: 'sine' });
+    setTimeout(() => {
+      if (this.enabled) this._tone({ freq: 554.37, endFreq: 659.25, duration: 0.15, gain: 0.05, type: 'sine' });
+    }, 80);
+    setTimeout(() => {
+      if (this.enabled) this._tone({ freq: 659.25, endFreq: 880, duration: 0.22, gain: 0.05, type: 'sine' });
+    }, 160);
+  }
+
+  /**
+   * Play a muted low tone when clicking a locked level.
+   */
+  playLocked() {
+    if (!this.enabled) return;
+    this._tone({ freq: 185, endFreq: 130, duration: 0.11, gain: 0.045, type: 'sawtooth' });
+  }
+
   _ensureContext() {
     if (this.ctx || typeof window === 'undefined') return this.ctx;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -170,13 +192,14 @@ export class EffectsLayer {
     }
 
     // Animated sinusoidal ocean swells spanning the entire visible canvas
+    const waveAmp = level.weather?.waveAmp ?? 1;
     const waveStep = 44;
     const startY = Math.floor(top / waveStep) * waveStep - waveStep;
     const endY = bottom + waveStep;
-    const driftX = (this.elapsed * 18) % 160;
+    const driftX = (this.elapsed * 18 * waveAmp) % 160;
 
     for (let row = startY, idx = 0; row <= endY; row += waveStep, idx++) {
-      const phase = this.elapsed * 1.15 + idx * 0.7;
+      const phase = this.elapsed * (1.15 * waveAmp) + idx * 0.7;
       const alpha = 0.045 + 0.02 * Math.sin(phase);
       ctx.strokeStyle = `rgba(148, 222, 247, ${alpha.toFixed(3)})`;
       ctx.lineWidth = 1.4;
@@ -185,8 +208,8 @@ export class EffectsLayer {
       for (let x = left - 80; x <= right + 80; x += 36) {
         const y =
           row +
-          Math.sin((x + driftX) * 0.022 + phase) * 6 +
-          Math.cos((x - driftX * 0.6) * 0.012 + idx) * 3;
+          Math.sin((x + driftX) * 0.022 + phase) * (6 * waveAmp) +
+          Math.cos((x - driftX * 0.6) * 0.012 + idx) * (3 * waveAmp);
         if (x === left - 80) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
@@ -737,6 +760,24 @@ export class EffectsLayer {
     }
 
     ctx.restore();
+
+    // 5. Drifting coastal fog banks for Storm & Fog levels
+    const fogAlpha = level.weather?.fogAlpha ?? 0;
+    if (fogAlpha > 0) {
+      ctx.save();
+      for (let i = 0; i < 4; i++) {
+        const fx = ((i * 340 + this.elapsed * (16 + i * 5)) % 1560) - 180;
+        const fy = 120 + i * 165 + Math.sin(this.elapsed * 0.4 + i) * 26;
+        const fogGrad = ctx.createRadialGradient(fx, fy, 30, fx, fy, 260);
+        fogGrad.addColorStop(0, `rgba(186, 214, 230, ${fogAlpha.toFixed(3)})`);
+        fogGrad.addColorStop(1, 'rgba(186, 214, 230, 0)');
+        ctx.fillStyle = fogGrad;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 260, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   /**

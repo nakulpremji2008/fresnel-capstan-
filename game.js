@@ -24,8 +24,8 @@ class Game {
       onSelectLevel: (index) => {
         this.loadLevel(index);
         this.ui.setStatus({
-          status: 'Dusk Tide',
-          hint: `Viewing ${this.level.name} — press Esc or Menu to return`
+          status: `Level ${this.level.number} Active`,
+          hint: `${this.level.name} — click Complete Level when finished, or Esc for Menu`
         });
       },
       onSettingsChange: (settings) => {
@@ -80,7 +80,7 @@ class Game {
     });
 
     this.ui.setStatus({
-      level: `Sector ${this.level.number ?? '01'}: ${this.level.name}`
+      level: `Level ${this.level.number ?? '1'}: ${this.level.name}`
     });
 
     if (this.width > 0 && this.height > 0) {

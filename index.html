@@ -15,15 +15,23 @@
       </div>
 
       <div class="hud-meta">
-        <span id="hud-level" class="hud-pill">Sector: Breakwater Basin</span>
+        <span id="hud-level" class="hud-pill">Level 1: Basic Capstan Training</span>
         <span id="hud-status" class="hud-pill hud-pill--active">Main Menu</span>
+        <button
+          id="btn-hud-complete"
+          class="hud-btn hud-btn--complete is-hidden"
+          type="button"
+          title="Mark current level as completed and unlock next level"
+        >
+          Complete Level
+        </button>
         <button
           id="btn-hud-levels"
           class="hud-btn is-hidden"
           type="button"
           title="Open Level Selection"
         >
-          Sectors
+          Levels
         </button>
         <button
           id="btn-hud-menu"
@@ -75,7 +83,7 @@
                 style="--stagger: 0"
               >
                 <span class="btn-label">Play Game</span>
-                <span class="btn-tag">Select Sector</span>
+                <span class="btn-tag">Select Level</span>
               </button>
 
               <button
@@ -85,7 +93,7 @@
                 style="--stagger: 1"
               >
                 <span class="btn-label">Level Selection</span>
-                <span class="btn-tag">3 Sectors</span>
+                <span id="menu-levels-tag" class="btn-tag">5 Levels</span>
               </button>
 
               <button
@@ -133,15 +141,65 @@
           <div class="panel-card panel-card--wide">
             <div class="panel-header">
               <div>
-                <p class="panel-kicker">HARBOR CHARTS</p>
+                <p class="panel-kicker">HARBOR PROGRESSION</p>
                 <h2 id="levels-title" class="panel-title">Level Selection</h2>
+                <p id="levels-progress-summary" class="panel-subtitle">
+                  1 of 5 Unlocked &bull; 0 Completed
+                </p>
               </div>
-              <button class="panel-back-btn" type="button" data-nav="menu">
-                &larr; Main Menu
-              </button>
+              <div class="panel-header-actions">
+                <button id="btn-reset-progress" class="panel-back-btn" type="button">
+                  Reset Progress
+                </button>
+                <button class="panel-back-btn" type="button" data-nav="menu">
+                  &larr; Main Menu
+                </button>
+              </div>
             </div>
 
             <div id="level-grid" class="level-grid" role="list"></div>
+          </div>
+        </section>
+
+        <!-- Level Complete Screen -->
+        <section
+          id="screen-complete"
+          class="menu-screen"
+          aria-labelledby="complete-title"
+          hidden
+        >
+          <div class="menu-card complete-card">
+            <p class="menu-kicker">SECTOR SECURED</p>
+            <h2 id="complete-title" class="panel-title">Level Completed</h2>
+            <p id="complete-subtitle" class="menu-subtitle">
+              Next harbor sector unlocked.
+            </p>
+            <div class="menu-actions">
+              <button
+                id="btn-complete-next"
+                class="menu-btn menu-btn--primary"
+                type="button"
+              >
+                <span class="btn-label">Next Level</span>
+                <span class="btn-tag">&rarr;</span>
+              </button>
+              <button
+                id="btn-complete-replay"
+                class="menu-btn"
+                type="button"
+              >
+                <span class="btn-label">Replay Level</span>
+                <span class="btn-tag">&#8635;</span>
+              </button>
+              <button
+                id="btn-complete-levels"
+                class="menu-btn"
+                type="button"
+              >
+                <span class="btn-label">Level Selection</span>
+                <span class="btn-tag">5 Levels</span>
+              </button>
+            </div>
           </div>
         </section>
 

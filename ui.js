@@ -1,9 +1,10 @@
 /**
- * HUD, Main Menu, Level Selection, Instructions, and Settings UI controller
+ * HUD, Main Menu, 5-Level Selection & Progression, Instructions, and Settings UI controller
  * for G1167: Fresnel Capstan.
  */
 
-const STORAGE_KEY = 'g1167_fresnel_capstan_settings';
+const SETTINGS_STORAGE_KEY = 'g1167_fresnel_capstan_settings';
+const PROGRESS_STORAGE_KEY = 'g1167_fresnel_capstan_progress';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   soundEnabled: true,
@@ -11,6 +12,74 @@ export const DEFAULT_SETTINGS = Object.freeze({
   showMist: true,
   beamIntensity: 'high'
 });
+
+/**
+ * Pure progression tracker for unlocking and replaying levels.
+ * Initially unlocks only Level 1 (index 0).
+ */
+export class LevelProgress {
+  /**
+   * @param {number} totalLevels
+   * @param {{ unlockedCount?: number, completedIds?: string[] }} [initial]
+   */
+  constructor(totalLevels = 5, initial = {}) {
+    this.totalLevels = Math.max(1, totalLevels);
+    const count = Number.isInteger(initial.unlockedCount) ? initial.unlockedCount : 1;
+    this.unlockedCount = Math.min(this.totalLevels, Math.max(1, count));
+    this.completedIds = new Set(Array.isArray(initial.completedIds) ? initial.completedIds : []);
+  }
+
+  /**
+   * @param {number} index
+   * @returns {boolean}
+   */
+  isUnlocked(index) {
+    return index >= 0 && index < this.unlockedCount;
+  }
+
+  /**
+   * @param {string} levelId
+   * @returns {boolean}
+   */
+  isCompleted(levelId) {
+    return this.completedIds.has(levelId);
+  }
+
+  /**
+   * Mark a level completed and unlock the subsequent level if applicable.
+   * @param {number} index
+   * @param {Array<{ id: string }>} levels
+   * @returns {{ completed: boolean, newlyUnlockedIndex: number | null }}
+   */
+  completeLevel(index, levels) {
+    if (!this.isUnlocked(index) || !levels[index]) {
+      return { completed: false, newlyUnlockedIndex: null };
+    }
+
+    this.completedIds.add(levels[index].id);
+
+    let newlyUnlockedIndex = null;
+    const nextCount = Math.min(levels.length, index + 2);
+    if (nextCount > this.unlockedCount) {
+      this.unlockedCount = nextCount;
+      newlyUnlockedIndex = index + 1;
+    }
+
+    return { completed: true, newlyUnlockedIndex };
+  }
+
+  reset() {
+    this.unlockedCount = 1;
+    this.completedIds.clear();
+  }
+
+  toJSON() {
+    return {
+      unlockedCount: this.unlockedCount,
+      completedIds: Array.from(this.completedIds)
+    };
+  }
+}
 
 export class GameUI {
   /**
@@ -29,6 +98,7 @@ export class GameUI {
     this.activeScreen = 'menu';
     this.currentLevelIndex = 0;
     this.settings = this._loadSettings();
+    this.progress = new LevelProgress(levels.length, this._loadProgress());
 
     // HUD elements
     this.levelEl = document.getElementById('hud-level');
@@ -36,6 +106,7 @@ export class GameUI {
     this.hintEl = document.getElementById('hud-hint');
     this.overlayEl = document.getElementById('ui-overlay');
 
+    this.hudCompleteBtn = document.getElementById('btn-hud-complete');
     this.hudLevelsBtn = document.getElementById('btn-hud-levels');
     this.hudMenuBtn = document.getElementById('btn-hud-menu');
     this.hudSoundBtn = document.getElementById('btn-hud-sound');
@@ -44,6 +115,7 @@ export class GameUI {
     this.screens = {
       menu: document.getElementById('screen-menu'),
       levels: document.getElementById('screen-levels'),
+      complete: document.getElementById('screen-complete'),
       instructions: document.getElementById('screen-instructions'),
       settings: document.getElementById('screen-settings')
     };
@@ -51,11 +123,23 @@ export class GameUI {
     // Main menu & modal controls
     this.playBtn = document.getElementById('btn-play');
     this.levelsBtn = document.getElementById('btn-levels');
+    this.menuLevelsTag = document.getElementById('menu-levels-tag');
     this.instructionsBtn = document.getElementById('btn-instructions');
     this.settingsBtn = document.getElementById('btn-settings');
     this.menuSoundBtn = document.getElementById('btn-menu-sound');
     this.instructionsPlayBtn = document.getElementById('btn-instructions-play');
+
+    // Level Selection controls
     this.levelGridEl = document.getElementById('level-grid');
+    this.progressSummaryEl = document.getElementById('levels-progress-summary');
+    this.resetProgressBtn = document.getElementById('btn-reset-progress');
+
+    // Level Complete controls
+    this.completeTitleEl = document.getElementById('complete-title');
+    this.completeSubtitleEl = document.getElementById('complete-subtitle');
+    this.completeNextBtn = document.getElementById('btn-complete-next');
+    this.completeReplayBtn = document.getElementById('btn-complete-replay');
+    this.completeLevelsBtn = document.getElementById('btn-complete-levels');
 
     // Settings controls
     this.settingSoundBtn = document.getElementById('btn-setting-sound');
@@ -67,7 +151,7 @@ export class GameUI {
   }
 
   /**
-   * Bind all menu, modal, HUD, and keyboard actions.
+   * Bind all menu, level progression, modal, HUD, and keyboard actions.
    */
   init() {
     this._renderLevelCards();
@@ -88,8 +172,63 @@ export class GameUI {
   }
 
   /**
-   * Transition to a menu screen or enter active sector view ('playing').
-   * @param {'menu'|'levels'|'instructions'|'settings'|'playing'} screenName
+   * Launch an unlocked level by index (including replaying completed levels).
+   * @param {number} index
+   */
+  launchLevel(index) {
+    if (!this.progress.isUnlocked(index) || !this.levels[index]) return;
+    this.currentLevelIndex = index;
+    this._renderLevelCards();
+    this.sound?.playSelect();
+    this.onSelectLevel?.(index);
+    this.showScreen('playing', { silent: true });
+  }
+
+  /**
+   * Complete the currently active level, unlock the next level, and open the completion screen.
+   */
+  completeCurrentLevel() {
+    const level = this.levels[this.currentLevelIndex];
+    if (!level) return;
+
+    const { completed, newlyUnlockedIndex } = this.progress.completeLevel(
+      this.currentLevelIndex,
+      this.levels
+    );
+    if (!completed) return;
+
+    this._saveProgress();
+    this._renderLevelCards();
+    this.sound?.playComplete();
+
+    const hasNext = this.currentLevelIndex + 1 < this.levels.length;
+    const nextLevel = hasNext ? this.levels[this.currentLevelIndex + 1] : null;
+
+    if (this.completeTitleEl) {
+      this.completeTitleEl.textContent = `Level ${level.number} Completed`;
+    }
+    if (this.completeSubtitleEl) {
+      if (newlyUnlockedIndex !== null && nextLevel) {
+        this.completeSubtitleEl.textContent =
+          `${level.name} cleared! Level ${nextLevel.number}: ${nextLevel.name} is now unlocked.`;
+      } else if (nextLevel) {
+        this.completeSubtitleEl.textContent =
+          `${level.name} replayed cleanly. Continue to Level ${nextLevel.number} or choose another sector.`;
+      } else {
+        this.completeSubtitleEl.textContent =
+          'All five coastal lighthouse sectors completed! Replay any sector from Level Selection.';
+      }
+    }
+    if (this.completeNextBtn) {
+      this.completeNextBtn.classList.toggle('is-hidden', !hasNext);
+    }
+
+    this.showScreen('complete', { silent: true });
+  }
+
+  /**
+   * Transition to a menu screen or enter active level view ('playing').
+   * @param {'menu'|'levels'|'complete'|'instructions'|'settings'|'playing'} screenName
    * @param {{ silent?: boolean }} [options]
    */
   showScreen(screenName, { silent = false } = {}) {
@@ -114,22 +253,25 @@ export class GameUI {
     if (this.overlayEl) {
       this.overlayEl.classList.toggle('is-active', !isPlaying);
     }
-    if (this.hudMenuBtn) {
-      this.hudMenuBtn.classList.toggle('is-hidden', !isPlaying);
-    }
-    if (this.hudLevelsBtn) {
-      this.hudLevelsBtn.classList.toggle('is-hidden', !isPlaying);
-    }
+    this.hudCompleteBtn?.classList.toggle('is-hidden', !isPlaying);
+    this.hudMenuBtn?.classList.toggle('is-hidden', !isPlaying);
+    this.hudLevelsBtn?.classList.toggle('is-hidden', !isPlaying);
 
     if (screenName === 'menu') {
       this.setStatus({
         status: 'Main Menu',
-        hint: 'Select Play Game to chart a harbor sector'
+        hint: 'Select Play Game to open Level Selection'
       });
     } else if (screenName === 'levels') {
+      this._renderLevelCards();
       this.setStatus({
         status: 'Level Selection',
-        hint: 'Choose a coastal sector to load'
+        hint: 'Select an unlocked or completed level to play or replay'
+      });
+    } else if (screenName === 'complete') {
+      this.setStatus({
+        status: 'Level Completed',
+        hint: 'Advance to the next level, replay, or return to Level Selection'
       });
     } else if (screenName === 'instructions') {
       this.setStatus({
@@ -158,38 +300,45 @@ export class GameUI {
   }
 
   _bindEvents() {
-    // Play Game opens Level Selection screen per specification
-    this.playBtn?.addEventListener('click', () => {
-      this.showScreen('levels');
-    });
-
-    this.levelsBtn?.addEventListener('click', () => {
-      this.showScreen('levels');
-    });
-
-    this.instructionsBtn?.addEventListener('click', () => {
-      this.showScreen('instructions');
-    });
-
-    this.settingsBtn?.addEventListener('click', () => {
-      this.showScreen('settings');
-    });
-
-    this.instructionsPlayBtn?.addEventListener('click', () => {
-      this.showScreen('levels');
-    });
+    this.playBtn?.addEventListener('click', () => this.showScreen('levels'));
+    this.levelsBtn?.addEventListener('click', () => this.showScreen('levels'));
+    this.instructionsBtn?.addEventListener('click', () => this.showScreen('instructions'));
+    this.settingsBtn?.addEventListener('click', () => this.showScreen('settings'));
+    this.instructionsPlayBtn?.addEventListener('click', () => this.showScreen('levels'));
 
     // Sound toggles
     this.menuSoundBtn?.addEventListener('click', () => this.toggleSound());
     this.hudSoundBtn?.addEventListener('click', () => this.toggleSound());
     this.settingSoundBtn?.addEventListener('click', () => this.toggleSound());
 
-    // HUD navigation buttons
-    this.hudMenuBtn?.addEventListener('click', () => {
-      this.showScreen('menu');
+    // HUD & Progression actions
+    this.hudCompleteBtn?.addEventListener('click', () => this.completeCurrentLevel());
+    this.hudMenuBtn?.addEventListener('click', () => this.showScreen('menu'));
+    this.hudLevelsBtn?.addEventListener('click', () => this.showScreen('levels'));
+
+    this.completeNextBtn?.addEventListener('click', () => {
+      const nextIndex = this.currentLevelIndex + 1;
+      if (this.progress.isUnlocked(nextIndex)) {
+        this.launchLevel(nextIndex);
+      }
     });
-    this.hudLevelsBtn?.addEventListener('click', () => {
+    this.completeReplayBtn?.addEventListener('click', () => {
+      this.launchLevel(this.currentLevelIndex);
+    });
+    this.completeLevelsBtn?.addEventListener('click', () => {
       this.showScreen('levels');
+    });
+
+    this.resetProgressBtn?.addEventListener('click', () => {
+      this.progress.reset();
+      this.currentLevelIndex = 0;
+      this._saveProgress();
+      this._renderLevelCards();
+      this.sound?.playClick();
+      this.onSelectLevel?.(0);
+      this.setStatus({
+        hint: 'Progress reset — Level 1 unlocked'
+      });
     });
 
     // Back / Save & Return navigation buttons
@@ -236,44 +385,70 @@ export class GameUI {
     if (!this.levelGridEl) return;
     this.levelGridEl.innerHTML = '';
 
+    const completedCount = this.levels.filter((lvl) => this.progress.isCompleted(lvl.id)).length;
+    if (this.progressSummaryEl) {
+      this.progressSummaryEl.textContent =
+        `${this.progress.unlockedCount} of ${this.levels.length} Unlocked \u2022 ${completedCount} Completed`;
+    }
+    if (this.menuLevelsTag) {
+      this.menuLevelsTag.textContent = `${this.progress.unlockedCount}/${this.levels.length} Open`;
+    }
+
     this.levels.forEach((level, index) => {
+      const unlocked = this.progress.isUnlocked(index);
+      const completed = this.progress.isCompleted(level.id);
+
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'level-card';
-      if (index === this.currentLevelIndex) {
-        card.classList.add('is-current');
-      }
+      if (!unlocked) card.classList.add('is-locked');
+      if (completed) card.classList.add('is-completed');
+      if (index === this.currentLevelIndex && unlocked) card.classList.add('is-current');
+
       card.setAttribute('role', 'listitem');
+      card.setAttribute('aria-disabled', String(!unlocked));
       card.dataset.levelIndex = String(index);
+
+      const lockLabel = unlocked ? 'Unlocked' : 'Locked';
+      const lockClass = unlocked ? 'status-badge--unlocked' : 'status-badge--locked';
+      const compLabel = completed ? 'Completed' : 'Not Completed';
+      const compClass = completed ? 'status-badge--completed' : 'status-badge--pending';
+
+      const actionLabel = !unlocked
+        ? `Complete Level ${level.number - 1} to unlock`
+        : completed
+          ? 'Replay Level \u21bb'
+          : 'Play Level \u2192';
 
       card.innerHTML = `
         <div class="level-card-top">
-          <span class="level-num">SECTOR ${level.number ?? `0${index + 1}`}</span>
+          <span class="level-num">LEVEL ${level.number ?? index + 1}</span>
           <span class="level-diff">${level.difficulty ?? 'Standard'}</span>
         </div>
         <h3 class="level-name">${level.name}</h3>
         <p class="level-desc">${level.description ?? ''}</p>
-        <span class="level-launch">Enter Sector &rarr;</span>
+        <div class="level-status-row">
+          <span class="status-badge ${lockClass}">${lockLabel}</span>
+          <span class="status-badge ${compClass}">${compLabel}</span>
+        </div>
+        <span class="level-launch">${actionLabel}</span>
       `;
 
       card.addEventListener('click', () => {
-        this.currentLevelIndex = index;
-        this._updateSelectedLevelCard();
-        this.sound?.playSelect();
-        this.onSelectLevel?.(index);
-        this.showScreen('playing', { silent: true });
+        if (!unlocked) {
+          this.sound?.playLocked();
+          card.classList.remove('is-shaking');
+          void card.offsetWidth;
+          card.classList.add('is-shaking');
+          this.setStatus({
+            hint: `Level ${level.number} is locked — complete Level ${level.number - 1} first`
+          });
+          return;
+        }
+        this.launchLevel(index);
       });
 
       this.levelGridEl.appendChild(card);
-    });
-  }
-
-  _updateSelectedLevelCard() {
-    if (!this.levelGridEl) return;
-    const cards = this.levelGridEl.querySelectorAll('.level-card');
-    cards.forEach((card) => {
-      const idx = Number(card.dataset.levelIndex);
-      card.classList.toggle('is-current', idx === this.currentLevelIndex);
     });
   }
 
@@ -332,7 +507,7 @@ export class GameUI {
 
   _loadSettings() {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
       if (!raw) return { ...DEFAULT_SETTINGS };
       return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
     } catch {
@@ -342,9 +517,27 @@ export class GameUI {
 
   _saveSettings() {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.settings));
+      window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(this.settings));
     } catch {
-      // Ignore storage quota or privacy-mode errors.
+      // Ignore storage errors.
+    }
+  }
+
+  _loadProgress() {
+    try {
+      const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+      if (!raw) return {};
+      return JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+
+  _saveProgress() {
+    try {
+      window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(this.progress.toJSON()));
+    } catch {
+      // Ignore storage errors.
     }
   }
 }
