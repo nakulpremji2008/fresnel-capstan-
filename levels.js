@@ -23,6 +23,12 @@ export const LEVELS = [
       showCapacity: false,
       objectiveLabel: 'Dock MV HARBOR inside BERTH 01'
     },
+    loseConditions: {
+      boundaryExit: true,
+      maxCollisions: 8,
+      specificLabel: 'Excessive Reef Grounding',
+      specificReason: 'Repeated reef or shore impacts disabled MV HARBORLIGHT during training.'
+    },
     worldSize: { width: 1200, height: 720 },
     weather: { waveAmp: 1.0, fogAlpha: 0 },
     fog: {
@@ -230,6 +236,13 @@ export const LEVELS = [
       showEnergy: false,
       showCapacity: false,
       objectiveLabel: 'Dock MV KESTREL at BERTH 02 before fog closes'
+    },
+    loseConditions: {
+      boundaryExit: true,
+      maxCollisions: 6,
+      fogDeadline: true,
+      specificLabel: 'Harbor Reef Breach',
+      specificReason: 'Critical shoal impacts damaged MV KESTREL in low visibility.'
     },
     worldSize: { width: 1200, height: 720 },
     weather: { waveAmp: 1.22, fogAlpha: 0.06 },
@@ -475,6 +488,13 @@ export const LEVELS = [
       showEnergy: false,
       showCapacity: true,
       objectiveLabel: 'Moor MV FERRUM & MV SILTWIND to assigned docks'
+    },
+    loseConditions: {
+      boundaryExit: true,
+      maxCollisions: 6,
+      maxWrongDockHold: 6.0,
+      specificLabel: 'Berth Misassignment Lockout',
+      specificReason: 'A barge remained inside the wrong assigned berth or suffered critical hull impacts.'
     },
     worldSize: { width: 1200, height: 720 },
     weather: { waveAmp: 1.25, fogAlpha: 0.08 },
@@ -757,6 +777,13 @@ export const LEVELS = [
       showEnergy: false,
       showCapacity: false,
       objectiveLabel: 'Guide MV TEMPEST through storm hazards to BERTH 04'
+    },
+    loseConditions: {
+      boundaryExit: true,
+      maxCollisions: 5,
+      timeLimit: true,
+      specificLabel: 'Storm Hull Breach',
+      specificReason: 'Repeated impacts with drifting storm debris and reefs breached MV TEMPEST.'
     },
     worldSize: { width: 1200, height: 720 },
     weather: { waveAmp: 1.95, fogAlpha: 0.2 },
@@ -1075,6 +1102,15 @@ export const LEVELS = [
       showEnergy: true,
       showCapacity: true,
       objectiveLabel: 'Moor all 3 barges within time & operating energy limits'
+    },
+    loseConditions: {
+      boundaryExit: true,
+      maxCollisions: 5,
+      timeLimit: true,
+      energyLimit: true,
+      maxWrongDockHold: 6.0,
+      specificLabel: 'Master Fleet Breach',
+      specificReason: 'Critical fleet hull damage or prolonged wrong-berth mooring ended the operation.'
     },
     worldSize: { width: 1200, height: 720 },
     weather: { waveAmp: 1.65, fogAlpha: 0.2 },

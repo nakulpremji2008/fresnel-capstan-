@@ -318,8 +318,10 @@ export class GameUI {
     this.completeNextBtn = document.getElementById('btn-complete-next');
     this.completeReplayBtn = document.getElementById('btn-complete-replay');
     this.completeLevelsBtn = document.getElementById('btn-complete-levels');
+    this.completeMenuBtn = document.getElementById('btn-complete-menu');
 
-    // Level Failed controls
+    // Level Failed / Game Over controls
+    this.failedKickerEl = document.getElementById('failed-kicker');
     this.failedTitleEl = document.getElementById('failed-title');
     this.failedSubtitleEl = document.getElementById('failed-subtitle');
     this.failedRetryBtn = document.getElementById('btn-failed-retry');
@@ -624,20 +626,24 @@ export class GameUI {
   }
 
   /**
-   * Show the Deadline/Storm timeout failure modal cleanly without reloading.
+   * Show the Game Over / Failure modal cleanly without reloading.
    * @param {string} [reason]
    * @param {string} [title]
+   * @param {string} [kicker]
    */
-  failCurrentLevel(reason = '', title = '') {
+  failCurrentLevel(reason = '', title = '', kicker = 'GAME OVER') {
     const level = this.levels[this.currentLevelIndex];
     const label = title || (level?.deadlineLabel ? `${level.deadlineLabel} Expired` : 'Fog Deadline Expired');
     this.sound?.playFailed?.();
+    if (this.failedKickerEl) {
+      this.failedKickerEl.textContent = kicker;
+    }
     if (this.failedTitleEl) {
       this.failedTitleEl.textContent = level ? `Level ${level.number}: ${label}` : label;
     }
     if (this.failedSubtitleEl) {
       this.failedSubtitleEl.textContent =
-        reason || 'Dense sea fog engulfed the harbor before all barges reached their assigned docks.';
+        reason || 'Mission ended before all barges reached their assigned safe docks.';
     }
     this.onNavigate?.('failed');
     this.showScreen('failed', { silent: true });
@@ -892,6 +898,7 @@ export class GameUI {
       this.launchLevel(this.currentLevelIndex);
     });
     this.completeLevelsBtn?.addEventListener('click', () => this._navigateTo('levels'));
+    this.completeMenuBtn?.addEventListener('click', () => this._navigateTo('menu'));
 
     // Level Failed controls
     this.failedRetryBtn?.addEventListener('click', () => this.onRestart?.());

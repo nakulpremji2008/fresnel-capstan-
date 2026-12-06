@@ -277,11 +277,19 @@
                 <span class="btn-label">Level Selection</span>
                 <span class="btn-tag">5 Levels</span>
               </button>
+              <button
+                id="btn-complete-menu"
+                class="menu-btn"
+                type="button"
+              >
+                <span class="btn-label">Main Menu</span>
+                <span class="btn-tag">Esc</span>
+              </button>
             </div>
           </div>
         </section>
 
-        <!-- Level Failed / Fog Deadline Screen -->
+        <!-- Game Over / Level Failed Screen -->
         <section
           id="screen-failed"
           class="menu-screen"
@@ -289,8 +297,8 @@
           hidden
         >
           <div class="menu-card complete-card">
-            <p class="menu-kicker menu-kicker--danger">VISIBILITY LOST</p>
-            <h2 id="failed-title" class="panel-title">Fog Deadline Expired</h2>
+            <p id="failed-kicker" class="menu-kicker menu-kicker--danger">GAME OVER</p>
+            <h2 id="failed-title" class="panel-title">Mission Failed</h2>
             <p id="failed-subtitle" class="menu-subtitle">
               Dense sea fog engulfed the harbor before the barge reached its berth.
             </p>

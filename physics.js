@@ -1366,6 +1366,29 @@ export function areAllBargesDocked(barges, harbor) {
 }
 
 /**
+ * Return true if a barge exits the playable ocean sector boundary beyond tolerance.
+ * @param {{ x: number, y: number }} barge
+ * @param {{ width: number, height: number }} [worldSize]
+ * @param {number} [margin=24]
+ * @returns {boolean}
+ */
+export function isBargeOutOfBounds(
+  barge,
+  worldSize = { width: 1200, height: 720 },
+  margin = 24
+) {
+  if (!barge) return false;
+  const w = worldSize?.width ?? 1200;
+  const h = worldSize?.height ?? 720;
+  return (
+    barge.x < -margin ||
+    barge.x > w + margin ||
+    barge.y < -margin ||
+    barge.y > h + margin
+  );
+}
+
+/**
  * Compute wrapped world-space center of an animated sea-fog band at elapsed time.
  * @param {object} band
  * @param {number} [elapsed=0]

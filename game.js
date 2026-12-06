@@ -11,6 +11,7 @@ import {
   getAllBerths,
   getAssignedBerth,
   areAllBargesDocked,
+  isBargeOutOfBounds,
   sampleOceanCurrentAt,
   sampleStormWind
 } from './physics.js';
@@ -112,6 +113,7 @@ export class Game {
     this.energyLimit = null;
     this.energyRemaining = null;
     this.collisionsCount = 0;
+    this.wrongDockTimer = 0;
     this.overloadSeconds = 0;
     this.liveScore = 0;
     this.tutorial = {
@@ -267,6 +269,7 @@ export class Game {
     this.energyLimit = typeof this.level.energyLimit === 'number' ? this.level.energyLimit : null;
     this.energyRemaining = this.energyLimit;
     this.collisionsCount = 0;
+    this.wrongDockTimer = 0;
     this.overloadSeconds = 0;
     this.liveScore = 0;
     this._collisionAudioCooldown = 0;
@@ -585,7 +588,9 @@ export class Game {
     if (this.state === GAME_STATES.PLAYING) {
       if (
         this._collisionAudioCooldown <= 0 &&
-        this.collisions.some((c) => c.type === 'barge-floating' || c.type === 'barge-rock')
+        this.collisions.some(
+          (c) => c.type === 'barge-floating' || c.type === 'barge-rock' || c.type === 'barge-land'
+        )
       ) {
         this.collisionsCount += 1;
         this.sound.playNodeMove();
@@ -600,44 +605,7 @@ export class Game {
       const progressMetrics = this._syncBargeProgress();
       this._updateTutorial();
       this._checkBerthWinCondition(dt);
-
-      if (this.energyRemaining !== null && !this.levelCompleted && !this.levelFailed) {
-        let activeLoad = 0;
-        for (const ch of this.chains) {
-          if ((ch.from?.type === 'capstan' || ch.to?.type === 'capstan') && (ch.tension ?? 0) > 0.08) {
-            activeLoad += ch.tension;
-          }
-        }
-        const overloadMult = this.physics.sharedCapacityState?.overloaded ? 1.45 : 0.45;
-        this.energyRemaining = Math.max(0, this.energyRemaining - activeLoad * overloadMult * dt);
-        this.ui.updateEnergy(this.energyRemaining, this.energyLimit);
-
-        if (this.energyRemaining <= 0) {
-          this.levelFailed = true;
-          this.sound.playFailed();
-          this.setState(GAME_STATES.FAILED, { syncUI: false });
-          this.ui.failCurrentLevel(
-            'Operating energy was exhausted before all three barges moored in their assigned slips.',
-            'Operating Energy Exhausted'
-          );
-        }
-      }
-
-      if (this.fogTimeRemaining !== null && !this.levelCompleted && !this.levelFailed) {
-        this.fogTimeRemaining = Math.max(0, this.fogTimeRemaining - dt);
-        if (this.fogTimeRemaining <= 0) {
-          this.levelFailed = true;
-          this.sound.playFailed();
-          this.setState(GAME_STATES.FAILED, { syncUI: false });
-          const reason = this.level.storm?.enabled
-            ? 'The storm overwhelmed the harbor channel before the barge reached BERTH 04.'
-            : this.level.isFinal
-              ? 'The master harbor timer expired before all three barges moored.'
-              : 'Sea fog closed over the harbor channel before docking completed.';
-          this.ui.failCurrentLevel(reason);
-        }
-      }
-
+      this._checkLoseConditions(dt, progressMetrics);
       this._syncRealTimeHud(progressMetrics);
     }
 
@@ -1009,6 +977,100 @@ export class Game {
     this.dragState.moved = false;
   }
 
+  _triggerGameOver(title, reason, kicker = 'GAME OVER') {
+    if (this.levelCompleted || this.levelFailed) return;
+    this.levelFailed = true;
+    this._clearDragState();
+    this.sound.playFailed();
+    this.setState(GAME_STATES.FAILED, { syncUI: false });
+    this.ui.failCurrentLevel(reason, title, kicker);
+  }
+
+  _checkLoseConditions(dt, progressMetrics = {}) {
+    if (this.levelCompleted || this.levelFailed) return;
+
+    const rules = this.level.loseConditions ?? {};
+
+    // 1. Operating energy depletion (Level 5)
+    if (this.energyRemaining !== null) {
+      let activeLoad = 0;
+      for (const ch of this.chains) {
+        if ((ch.from?.type === 'capstan' || ch.to?.type === 'capstan') && (ch.tension ?? 0) > 0.08) {
+          activeLoad += ch.tension;
+        }
+      }
+      const overloadMult = this.physics.sharedCapacityState?.overloaded ? 1.45 : 0.45;
+      this.energyRemaining = Math.max(0, this.energyRemaining - activeLoad * overloadMult * dt);
+      this.ui.updateEnergy(this.energyRemaining, this.energyLimit);
+
+      if (this.energyRemaining <= 0) {
+        this._triggerGameOver(
+          'Operating Energy Exhausted',
+          'Operating energy was exhausted before all three barges moored in their assigned slips.',
+          'ENERGY DEPLETED'
+        );
+        return;
+      }
+    }
+
+    // 2. Countdown timer / fog deadline expiry (Levels 2, 4, 5)
+    if (this.fogTimeRemaining !== null) {
+      this.fogTimeRemaining = Math.max(0, this.fogTimeRemaining - dt);
+      if (this.fogTimeRemaining <= 0) {
+        const title = this.level.deadlineLabel
+          ? `${this.level.deadlineLabel} Expired`
+          : 'Fog Deadline Expired';
+        const reason = this.level.storm?.enabled
+          ? 'The storm overwhelmed the harbor channel before the barge reached BERTH 04.'
+          : this.level.isFinal
+            ? 'The master harbor timer expired before all three barges moored.'
+            : 'Sea fog closed over the harbor channel before docking completed.';
+        this._triggerGameOver(title, reason, 'TIME EXPIRED');
+        return;
+      }
+    }
+
+    // 3. Critical barge exits playable sector boundary
+    if (rules.boundaryExit !== false) {
+      const escaped = this.barges.find((b) => isBargeOutOfBounds(b, this.level.worldSize));
+      if (escaped) {
+        this._triggerGameOver(
+          'Vessel Beyond Boundary',
+          `${escaped.name} drifted outside the playable harbor sector.`,
+          'BOUNDARY LOST'
+        );
+        return;
+      }
+    }
+
+    // 4. Level-specific hull breach / collision limit
+    if (typeof rules.maxCollisions === 'number' && this.collisionsCount >= rules.maxCollisions) {
+      this._triggerGameOver(
+        rules.specificLabel ?? 'Hull Breached',
+        rules.specificReason ?? 'Excessive reef and debris impacts disabled the vessel.',
+        'HULL BREACHED'
+      );
+      return;
+    }
+
+    // 5. Level-specific wrong-berth dwell failure (multi-berth levels)
+    if (typeof rules.maxWrongDockHold === 'number') {
+      if (progressMetrics.anyWrongDock) {
+        this.wrongDockTimer += dt;
+        if (this.wrongDockTimer >= rules.maxWrongDockHold) {
+          this._triggerGameOver(
+            rules.specificLabel ?? 'Berth Misassignment Lockout',
+            rules.specificReason ?? 'A barge remained stranded in the wrong assigned dock.',
+            'WRONG BERTH'
+          );
+          return;
+        }
+      } else {
+        this.wrongDockTimer = 0;
+      }
+    }
+  }
+
   /**
    * Check whether all barges remain steadily inside their assigned target berth zones to win the level.
    * @param {number} dt
@@ -1217,6 +1279,7 @@ export class Game {
       .filter(Boolean);
 
     const dockedCount = items.filter((i) => i.docked).length;
+    const anyWrongDock = items.some((i) => i.wrongDock);
     const avgProgress =
       items.length > 0 ? items.reduce((sum, i) => sum + i.progress, 0) / items.length : 0;
 
@@ -1226,7 +1289,7 @@ export class Game {
       totalCount: items.length
     });
 
-    return { dockedCount, totalBarges: items.length, avgProgress };
+    return { dockedCount, totalBarges: items.length, avgProgress, anyWrongDock };
   }
 
   _syncRealTimeHud(progressMetrics = { dockedCount: 0, totalBarges: 1, avgProgress: 0 }) {
