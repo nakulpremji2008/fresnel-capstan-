@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#07111a" />
   <title>G1167: Fresnel Capstan</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -418,7 +419,7 @@
               <div class="setting-row">
                 <div class="setting-info">
                   <h3>Audio &amp; Signal Chimes</h3>
-                  <p>Enable Web Audio UI clicks and Fresnel harmonic chimes.</p>
+                  <p>Enable Web Audio ocean surf, capstan clicks, collisions, and chimes.</p>
                 </div>
                 <button
                   id="btn-setting-sound"
@@ -428,6 +429,33 @@
                 >
                   ON
                 </button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <h3>Ocean Wave Ambience</h3>
+                  <p>Continuous coastal wave &amp; wind surf audio scaled by sea state.</p>
+                </div>
+                <button
+                  id="btn-setting-ocean"
+                  class="toggle-chip is-on"
+                  type="button"
+                  aria-pressed="true"
+                >
+                  ON
+                </button>
+              </div>
+
+              <div class="setting-row setting-row--stack">
+                <div class="setting-info">
+                  <h3>Master Sound Volume</h3>
+                  <p>Set overall volume level for marine audio effects.</p>
+                </div>
+                <div class="segmented-group" role="group" aria-label="Master Sound Volume">
+                  <button class="seg-btn" type="button" data-volume="low">Low</button>
+                  <button class="seg-btn" type="button" data-volume="medium">Medium</button>
+                  <button class="seg-btn is-selected" type="button" data-volume="high">High</button>
+                </div>
               </div>
 
               <div class="setting-row">

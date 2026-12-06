@@ -101,6 +101,8 @@ export class Game {
     this.entityMap = new Map();
     this.collisions = [];
     this._collisionAudioCooldown = 0;
+    this._wakeSplashCooldown = 0;
+    this._dockedBerthIds = new Set();
 
     // Capstan selection, chain-link mode & drag interaction state
     this.selectedCapstan = null;
@@ -134,6 +136,7 @@ export class Game {
     };
 
     this._onResize = () => this.handleResize();
+    this._onOrientationChange = () => setTimeout(() => this.handleResize(), 120);
     this._onVisibilityChange = () => {
       if (!document.hidden) {
         this.lastTimestamp = performance.now();
@@ -151,6 +154,7 @@ export class Game {
     this.handleResize();
 
     window.addEventListener('resize', this._onResize);
+    window.addEventListener('orientationchange', this._onOrientationChange);
     document.addEventListener('visibilitychange', this._onVisibilityChange);
 
     this.lastTimestamp = performance.now();
@@ -167,6 +171,7 @@ export class Game {
     }
     this.controls.detach();
     window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('orientationchange', this._onOrientationChange);
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
   }
 
@@ -184,11 +189,16 @@ export class Game {
     if (syncUI) {
       this.ui.showScreen(nextState, { silent });
     }
-    if (nextState === GAME_STATES.COMPLETED && this.level?.isFinal) {
-      this.effects.startFinalVictoryAnimation(this.level, this.barges);
-    } else if (nextState !== GAME_STATES.COMPLETED) {
+    if (nextState === GAME_STATES.COMPLETED) {
+      this.effects.startFinalVictoryAnimation(
+        this.level,
+        this.barges,
+        Boolean(this.level?.isFinal)
+      );
+    } else {
       this.effects.stopFinalVictoryAnimation();
     }
+    this.sound.updateOceanAmbience(nextState === GAME_STATES.PLAYING, this.level?.weather?.waveAmp ?? 1);
     if (nextState === GAME_STATES.PLAYING) {
       this._syncCapstanDock();
       this._syncTutorialUI();
@@ -273,7 +283,10 @@ export class Game {
     this.overloadSeconds = 0;
     this.liveScore = 0;
     this._collisionAudioCooldown = 0;
+    this._wakeSplashCooldown = 0;
+    this._dockedBerthIds = new Set();
     this.effects.stopFinalVictoryAnimation();
+    this.effects._splashes = [];
     this.collisions = [];
     this.connectMode = false;
     this.entityMap.clear();
@@ -584,17 +597,49 @@ export class Game {
     if (this._collisionAudioCooldown > 0) {
       this._collisionAudioCooldown = Math.max(0, this._collisionAudioCooldown - dt);
     }
+    if (this._wakeSplashCooldown > 0) {
+      this._wakeSplashCooldown = Math.max(0, this._wakeSplashCooldown - dt);
+    }
 
     if (this.state === GAME_STATES.PLAYING) {
-      if (
-        this._collisionAudioCooldown <= 0 &&
-        this.collisions.some(
-          (c) => c.type === 'barge-floating' || c.type === 'barge-rock' || c.type === 'barge-land'
-        )
-      ) {
-        this.collisionsCount += 1;
-        this.sound.playNodeMove();
-        this._collisionAudioCooldown = 0.55;
+      this.sound.updateOceanAmbience(true, this.level.weather?.waveAmp ?? 1);
+
+      const impact = this.collisions.find(
+        (c) =>
+          c.type === 'barge-floating' ||
+          c.type === 'barge-rock' ||
+          c.type === 'barge-land' ||
+          c.type === 'barge-capstan' ||
+          c.type === 'barge-barge'
+      );
+      if (impact) {
+        if (this._collisionAudioCooldown <= 0) {
+          if (impact.type === 'barge-floating' || impact.type === 'barge-rock' || impact.type === 'barge-land') {
+            this.collisionsCount += 1;
+          }
+          this.sound.playCollision(1.0);
+          const sx = impact.point?.x ?? impact.a?.x ?? 0;
+          const sy = impact.point?.y ?? impact.a?.y ?? 0;
+          this.effects.spawnSplash(sx, sy, 1.15);
+          this._collisionAudioCooldown = 0.55;
+        }
+      }
+
+      // Bow spray splashes & barge movement audio when moving briskly
+      if (this._wakeSplashCooldown <= 0) {
+        let fastest = 0;
+        for (const barge of this.barges) {
+          const spd = barge.getSpeed?.() ?? 0;
+          if (spd > fastest) fastest = spd;
+          if (spd > 18) {
+            const bow = barge.getBowPoint();
+            this.effects.spawnSplash(bow.x, bow.y, 0.52);
+          }
+        }
+        if (fastest > 14) {
+          this.sound.playBargeWake(fastest);
+          this._wakeSplashCooldown = 0.34;
+        }
       }
 
       if (this.physics.sharedCapacityState?.overloaded) {
@@ -603,6 +648,20 @@ export class Game {
 
       this._syncCapstanDock();
       const progressMetrics = this._syncBargeProgress();
+
+      // Detect newly docked barges for berth bell audio & water splash ring
+      const nextDocked = new Set();
+      for (const b of this.barges) {
+        const berth = getAssignedBerth(b, this.level.harbor);
+        if (berth && pointInRect(b, berth)) {
+          nextDocked.add(berth.id);
+          if (!this._dockedBerthIds.has(berth.id)) {
+            this.sound.playDockingSuccess();
+            this.effects.spawnSplash(b.x, b.y, 1.05);
+          }
+        }
+      }
+      this._dockedBerthIds = nextDocked;
       this._updateTutorial();
       this._checkBerthWinCondition(dt);
       this._checkLoseConditions(dt, progressMetrics);
@@ -643,13 +702,14 @@ export class Game {
     // 4. Headland, breakwater, harbor & docks
     this.effects.renderHarborAndLand(ctx, this.level);
 
-    // 5. Dynamic target indicators & berth docking progress
+    // 5. Dynamic target indicators, docking glow & berth docking progress
     this.effects.renderTargetIndicators(ctx, this.level, this.capstans);
-    if (this.berthHoldTimer > 0) {
+    if (this.berthHoldTimer > 0 || this._dockedBerthIds.size > 0) {
       this.effects.renderBerthHoldProgress(
         ctx,
         getAllBerths(this.level.harbor),
-        this.berthHoldTimer / this.berthHoldDuration
+        this.berthHoldTimer / this.berthHoldDuration,
+        this._dockedBerthIds
       );
     }
 
@@ -661,10 +721,11 @@ export class Game {
       this.effects.renderChainConnectionPreview(ctx, this._getChainConnectionPreview());
     }
 
-    // 7. Heavy cargo barges
+    // 7. Heavy cargo barges & ocean water splashes
     for (const barge of this.barges) {
       barge.render(ctx);
     }
+    this.effects.renderWaterSplashes(ctx);
 
     // 8. Beacon-prism capstans
     for (const capstan of this.capstans) {
@@ -717,6 +778,8 @@ export class Game {
 
     if (res.ticked) {
       this.sound.playRatchetClick();
+    } else if (Math.abs(res.appliedDelta) > 0.005) {
+      this.sound.playCapstanRotate();
     }
 
     if (this.energyRemaining !== null && !this.levelCompleted && !this.levelFailed) {
@@ -732,6 +795,8 @@ export class Game {
     }
 
     if (res.chainDelta !== 0) {
+      let adjusted = false;
+      let peakTension = 0;
       for (const chain of this.chains) {
         const attached =
           (chain.from?.type === 'capstan' && chain.from.id === capstan.id) ||
@@ -739,6 +804,11 @@ export class Game {
         if (!attached) continue;
 
         chain.adjustLength(res.chainDelta, capstan.id);
+        adjusted = true;
+        peakTension = Math.max(peakTension, chain.tension ?? 0);
+      }
+      if (adjusted) {
+        this.sound.playChainMove(peakTension);
       }
     }
 

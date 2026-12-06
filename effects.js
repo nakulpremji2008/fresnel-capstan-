@@ -15,7 +15,14 @@ import {
 export class SoundManager {
   constructor() {
     this.enabled = true;
+    this.oceanEnabled = true;
+    this.volume = 0.85;
     this.ctx = null;
+    this._oceanNode = null;
+    this._oceanGain = null;
+    this._lastRotateAt = 0;
+    this._lastChainAt = 0;
+    this._lastWakeAt = 0;
   }
 
   /**
@@ -24,10 +31,95 @@ export class SoundManager {
    */
   setEnabled(enabled) {
     this.enabled = Boolean(enabled);
-    if (!this.enabled && this.ctx && this.ctx.state === 'running') {
-      this.ctx.suspend().catch(() => {});
-    } else if (this.enabled && this.ctx && this.ctx.state === 'suspended') {
+    if (!this.enabled) {
+      if (this._oceanGain && this.ctx) {
+        this._oceanGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
+      }
+      if (this.ctx && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+    } else if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
+    }
+  }
+
+  /**
+   * Set master sound volume ('low'|'medium'|'high' or numeric 0..1).
+   * @param {'low'|'medium'|'high'|number} level
+   */
+  setVolume(level) {
+    if (typeof level === 'number') {
+      this.volume = Math.max(0, Math.min(1, level));
+    } else {
+      this.volume = level === 'low' ? 0.35 : level === 'medium' ? 0.65 : 0.95;
+    }
+  }
+
+  /**
+   * Enable or disable continuous ocean wave ambience.
+   * @param {boolean} enabled
+   */
+  setOceanEnabled(enabled) {
+    this.oceanEnabled = Boolean(enabled);
+    if (!this.oceanEnabled && this._oceanGain && this.ctx) {
+      this._oceanGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
+    }
+  }
+
+  /**
+   * Modulate subtle continuous filtered ocean surf noise smoothly with sea state.
+   * @param {boolean} active
+   * @param {number} [waveAmp=1]
+   */
+  updateOceanAmbience(active, waveAmp = 1) {
+    if (!this.enabled || !this.oceanEnabled || !active) {
+      if (this._oceanGain && this.ctx) {
+        this._oceanGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.12);
+      }
+      return;
+    }
+
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+
+    if (!this._oceanNode && typeof ctx.createBuffer === 'function' && typeof ctx.createBiquadFilter === 'function') {
+      try {
+        const sampleRate = ctx.sampleRate || 22050;
+        const length = sampleRate * 2;
+        const buffer = ctx.createBuffer(1, length, sampleRate);
+        const data = buffer.getChannelData(0);
+        let lastOut = 0;
+        for (let i = 0; i < length; i++) {
+          const white = Math.random() * 2 - 1;
+          lastOut = (lastOut + 0.025 * white) / 1.025;
+          data[i] = lastOut * 2.4;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.loop = true;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 340;
+
+        const gain = ctx.createGain();
+        gain.gain.value = 0.0001;
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        src.start();
+
+        this._oceanNode = src;
+        this._oceanGain = gain;
+      } catch {
+        this._oceanNode = null;
+      }
+    }
+
+    if (this._oceanGain) {
+      const target = Math.min(0.08, (0.016 + (waveAmp - 1) * 0.022) * this.volume);
+      this._oceanGain.gain.setTargetAtTime(Math.max(0.0001, target), ctx.currentTime, 0.2);
     }
   }
 
@@ -140,6 +232,71 @@ export class SoundManager {
     });
   }
 
+  /**
+   * Play subtle capstan drum rotation creak (throttled for smooth dragging).
+   */
+  playCapstanRotate() {
+    if (!this.enabled) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - this._lastRotateAt < 95) return;
+    this._lastRotateAt = now;
+    this._tone({ freq: 270, endFreq: 215, duration: 0.045, gain: 0.024, type: 'triangle' });
+  }
+
+  /**
+   * Play metallic chain-link movement rattle (throttled).
+   * @param {number} [tension=0.3]
+   */
+  playChainMove(tension = 0.3) {
+    if (!this.enabled) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - this._lastChainAt < 120) return;
+    this._lastChainAt = now;
+    const baseFreq = 640 + tension * 320;
+    this._tone({ freq: baseFreq, endFreq: baseFreq * 0.72, duration: 0.04, gain: 0.022, type: 'square' });
+  }
+
+  /**
+   * Play gentle hull wake surge while a heavy barge cuts through ocean swells.
+   * @param {number} [speed=20]
+   */
+  playBargeWake(speed = 20) {
+    if (!this.enabled || speed < 14) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - this._lastWakeAt < 480) return;
+    this._lastWakeAt = now;
+    const g = Math.min(0.032, 0.01 + speed * 0.0004);
+    this._tone({ freq: 135, endFreq: 95, duration: 0.16, gain: g, type: 'sine' });
+  }
+
+  /**
+   * Play heavy hull impact thud + water splash on collisions.
+   * @param {number} [intensity=1]
+   */
+  playCollision(intensity = 1) {
+    if (!this.enabled) return;
+    const scale = Math.max(0.5, Math.min(1.5, intensity));
+    this._tone({ freq: 148, endFreq: 64, duration: 0.16, gain: 0.055 * scale, type: 'sawtooth' });
+    setTimeout(() => {
+      if (this.enabled) {
+        this._tone({ freq: 420, endFreq: 190, duration: 0.11, gain: 0.028 * scale, type: 'triangle' });
+      }
+    }, 28);
+  }
+
+  /**
+   * Play a warm harbor berth bell chime when a barge docks in its assigned zone.
+   */
+  playDockingSuccess() {
+    if (!this.enabled) return;
+    this._tone({ freq: 523.25, endFreq: 523.25, duration: 0.14, gain: 0.05, type: 'sine' });
+    setTimeout(() => {
+      if (this.enabled) {
+        this._tone({ freq: 783.99, endFreq: 783.99, duration: 0.22, gain: 0.048, type: 'sine' });
+      }
+    }, 65);
+  }
+
   _ensureContext() {
     if (this.ctx || typeof window === 'undefined') return this.ctx;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -167,8 +324,9 @@ export class SoundManager {
     osc.frequency.setValueAtTime(freq, now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
 
+    const scaledGain = Math.max(0.0001, gain * this.volume);
     amp.gain.setValueAtTime(0.0001, now);
-    amp.gain.linearRampToValueAtTime(gain, now + 0.012);
+    amp.gain.linearRampToValueAtTime(scaledGain, now + 0.012);
     amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     osc.connect(amp);
@@ -201,10 +359,12 @@ export class EffectsLayer {
     };
     this._victory = {
       active: false,
+      fullShow: false,
       elapsed: 0,
       burstTimer: 0,
       particles: []
     };
+    this._splashes = [];
   }
 
   /**
@@ -238,30 +398,122 @@ export class EffectsLayer {
     }
 
     this._updateStorm(dt, level);
+    this._updateSplashes(dt);
     this._updateFinalVictory(dt, level);
   }
 
   /**
-   * Start the harbor-wide Fresnel firework & beacon celebration upon winning the final level.
+   * Spawn animated ocean foam rings and water splash spray droplets at (x, y).
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [intensity=1]
+   */
+  spawnSplash(x, y, intensity = 1) {
+    if (this._splashes.length > 90) {
+      this._splashes.splice(0, this._splashes.length - 75);
+    }
+    const ringCount = intensity > 0.8 ? 1 : 0;
+    if (ringCount) {
+      this._splashes.push({
+        type: 'ring',
+        x,
+        y,
+        r: 8,
+        vr: 32 * intensity,
+        life: 0,
+        maxLife: 0.65
+      });
+    }
+    const dropCount = Math.max(2, Math.min(8, Math.round(5 * intensity)));
+    for (let i = 0; i < dropCount; i++) {
+      const a = (i / dropCount) * Math.PI * 2 + (this.elapsed * 3.1 + i) * 0.4;
+      const spd = (24 + (i % 4) * 14) * intensity;
+      this._splashes.push({
+        type: 'drop',
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: 1.8 + (i % 3) * 0.7,
+        life: 0,
+        maxLife: 0.45 + (i % 3) * 0.1
+      });
+    }
+  }
+
+  _updateSplashes(dt) {
+    if (this._splashes.length === 0) return;
+    const alive = [];
+    for (const s of this._splashes) {
+      s.life += dt;
+      if (s.life >= s.maxLife) continue;
+      if (s.type === 'ring') {
+        s.r += s.vr * dt;
+      } else {
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vx *= Math.exp(-3.4 * dt);
+        s.vy *= Math.exp(-3.4 * dt);
+      }
+      alive.push(s);
+    }
+    this._splashes = alive;
+  }
+
+  /**
+   * Render water splash foam rings & spray droplets.
+   * @param {CanvasRenderingContext2D} ctx
+   */
+  renderWaterSplashes(ctx) {
+    if (this._splashes.length === 0) return;
+    ctx.save();
+    for (const s of this._splashes) {
+      const alpha = Math.max(0, 1 - s.life / s.maxLife);
+      if (s.type === 'ring') {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(224, 247, 255, ${(alpha * 0.55).toFixed(3)})`;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = `rgba(224, 247, 255, ${(alpha * 0.72).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Start celebratory victory particles upon completing any level (or full lightshow on Level 5).
    * @param {object} level
    * @param {Array<object>} [barges]
+   * @param {boolean} [fullShow=true]
    */
-  startFinalVictoryAnimation(level, barges = []) {
+  startFinalVictoryAnimation(level, barges = [], fullShow = true) {
     this._victory.active = true;
+    this._victory.fullShow = fullShow;
     this._victory.elapsed = 0;
     this._victory.burstTimer = 0.4;
     this._victory.particles = [];
 
-    const anchors = [
-      { x: level?.lighthouse?.x ?? 160, y: level?.lighthouse?.y ?? 160, color: '#fde047' },
-      ...barges.map((b, i) => ({
-        x: b.x,
-        y: b.y,
-        color: i === 0 ? '#f6c95d' : i === 1 ? '#5eead4' : '#38bdf8'
-      }))
-    ];
+    const anchors = fullShow
+      ? [
+          { x: level?.lighthouse?.x ?? 160, y: level?.lighthouse?.y ?? 160, color: '#fde047' },
+          ...barges.map((b, i) => ({
+            x: b.x,
+            y: b.y,
+            color: i === 0 ? '#f6c95d' : i === 1 ? '#5eead4' : '#38bdf8'
+          }))
+        ]
+      : barges.map((b, i) => ({
+          x: b.x,
+          y: b.y,
+          color: i === 0 ? '#5eead4' : '#f6c95d'
+        }));
     for (const pt of anchors) {
-      this._spawnVictoryBurst(pt.x, pt.y, pt.color, 18);
+      this._spawnVictoryBurst(pt.x, pt.y, pt.color, fullShow ? 18 : 14);
     }
   }
 
@@ -270,6 +522,7 @@ export class EffectsLayer {
    */
   stopFinalVictoryAnimation() {
     this._victory.active = false;
+    this._victory.fullShow = false;
     this._victory.elapsed = 0;
     this._victory.particles = [];
   }
@@ -468,7 +721,8 @@ export class EffectsLayer {
       ctx.lineWidth = isStorm ? 1.85 : 1.4;
 
       ctx.beginPath();
-      for (let x = left - 80; x <= right + 80; x += 36) {
+      const waveXStep = isStorm ? 40 : 48;
+      for (let x = left - 80; x <= right + 80; x += waveXStep) {
         const y =
           row +
           Math.sin((x + driftX) * 0.022 + phase) * (6 * waveAmp) +
@@ -695,26 +949,53 @@ export class EffectsLayer {
    * @param {{ x: number, y: number, width: number, height: number }} berth
    * @param {number} ratio 0..1
    */
-  renderBerthHoldProgress(ctx, berthsOrBerth, ratio) {
-    if (!berthsOrBerth || ratio <= 0.01) return;
+  renderBerthHoldProgress(ctx, berthsOrBerth, ratio, dockedBerthIds = null) {
+    if (!berthsOrBerth) return;
     const list = Array.isArray(berthsOrBerth) ? berthsOrBerth : [berthsOrBerth];
     for (const berth of list) {
+      const isDocked = dockedBerthIds?.has(berth.id) ?? false;
+      if (!isDocked && ratio <= 0.01) continue;
+
       const cx = berth.x + berth.width * 0.5;
       const cy = berth.y + berth.height * 0.5;
       const r = 30;
+      const glowPulse = 0.55 + 0.45 * Math.sin(this.elapsed * 4.2);
+      const glowColor = berth.color ?? '#5eead4';
 
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * Math.min(1, ratio));
-      ctx.strokeStyle = berth.color ?? '#5eead4';
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
-      ctx.stroke();
 
-      ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillText(`SECURING ${Math.round(ratio * 100)}%`, cx, cy + r + 14);
+      // Luminous water & dock halo (docking glow)
+      const glowR = Math.max(berth.width, berth.height) * 0.65;
+      const glowGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, glowR);
+      glowGrad.addColorStop(0, `rgba(94, 234, 212, ${(0.24 * glowPulse).toFixed(3)})`);
+      glowGrad.addColorStop(0.65, `rgba(56, 189, 248, ${(0.1 * glowPulse).toFixed(3)})`);
+      glowGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.roundRect(berth.x - 8, berth.y - 8, berth.width + 16, berth.height + 16, 14);
+      ctx.fill();
+
+      ctx.strokeStyle = glowColor;
+      ctx.globalAlpha = 0.35 + 0.35 * glowPulse;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.roundRect(berth.x - 2, berth.y - 2, berth.width + 4, berth.height + 4, 12);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      if (ratio > 0.01) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * Math.min(1, ratio));
+        ctx.strokeStyle = glowColor;
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(`SECURING ${Math.round(ratio * 100)}%`, cx, cy + r + 14);
+      }
       ctx.restore();
     }
   }
@@ -1759,29 +2040,31 @@ export class EffectsLayer {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    // 1. Radiant golden-turquoise victory aura wash across harbor waters
-    const cx = (left + right) * 0.5;
-    const cy = (top + bottom) * 0.5;
-    const pulse = 0.12 + 0.05 * Math.sin(t * 2.8);
-    const aura = ctx.createRadialGradient(cx, cy, 40, cx, cy, Math.hypot(right - left, bottom - top) * 0.55);
-    aura.addColorStop(0, `rgba(253, 224, 71, ${(pulse * 0.85).toFixed(3)})`);
-    aura.addColorStop(0.55, `rgba(94, 234, 212, ${(pulse * 0.55).toFixed(3)})`);
-    aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = aura;
-    ctx.fillRect(left, top, right - left, bottom - top);
+    // 1. Radiant golden-turquoise victory aura wash across harbor waters (Level 5 full finale)
+    if (this._victory.fullShow) {
+      const cx = (left + right) * 0.5;
+      const cy = (top + bottom) * 0.5;
+      const pulse = 0.12 + 0.05 * Math.sin(t * 2.8);
+      const aura = ctx.createRadialGradient(cx, cy, 40, cx, cy, Math.hypot(right - left, bottom - top) * 0.55);
+      aura.addColorStop(0, `rgba(253, 224, 71, ${(pulse * 0.85).toFixed(3)})`);
+      aura.addColorStop(0.55, `rgba(94, 234, 212, ${(pulse * 0.55).toFixed(3)})`);
+      aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(left, top, right - left, bottom - top);
 
-    // 2. Synchronized fanfare sweep beams radiating from lighthouse & every capstan node
-    const lh = level?.lighthouse;
-    if (lh) {
-      for (let i = 0; i < 4; i++) {
-        const angle = t * 0.85 + (i * Math.PI) / 2;
-        const color = i % 2 === 0 ? 'rgba(253, 224, 71, 0.24)' : 'rgba(94, 234, 212, 0.2)';
-        this._renderBeamCone(ctx, lh.x, lh.y, lh.beamRange * 1.15, angle, 0.14, color, 'rgba(253, 224, 71, 0.04)');
+      // 2. Synchronized fanfare sweep beams radiating from lighthouse & every capstan node
+      const lh = level?.lighthouse;
+      if (lh) {
+        for (let i = 0; i < 4; i++) {
+          const angle = t * 0.85 + (i * Math.PI) / 2;
+          const color = i % 2 === 0 ? 'rgba(253, 224, 71, 0.24)' : 'rgba(94, 234, 212, 0.2)';
+          this._renderBeamCone(ctx, lh.x, lh.y, lh.beamRange * 1.15, angle, 0.14, color, 'rgba(253, 224, 71, 0.04)');
+        }
       }
-    }
-    for (const c of capstans) {
-      const sweep = t * 1.3 + c.x * 0.01;
-      this._renderBeamCone(ctx, c.x, c.y, (c.beamRange ?? 320) * 1.25, sweep, 0.22, 'rgba(253, 224, 71, 0.22)', 'rgba(94, 234, 212, 0.06)');
+      for (const c of capstans) {
+        const sweep = t * 1.3 + c.x * 0.01;
+        this._renderBeamCone(ctx, c.x, c.y, (c.beamRange ?? 320) * 1.25, sweep, 0.22, 'rgba(253, 224, 71, 0.22)', 'rgba(94, 234, 212, 0.06)');
+      }
     }
 
     // 3. Ascending celebration halo rings around moored barges & berths

@@ -8,6 +8,8 @@ const PROGRESS_STORAGE_KEY = 'g1167_fresnel_capstan_progress';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   soundEnabled: true,
+  soundVolume: 'high',
+  oceanAudio: true,
   showCurrents: true,
   showMist: true,
   beamIntensity: 'high'
@@ -330,9 +332,11 @@ export class GameUI {
 
     // Settings controls
     this.settingSoundBtn = document.getElementById('btn-setting-sound');
+    this.settingOceanBtn = document.getElementById('btn-setting-ocean');
     this.settingCurrentsBtn = document.getElementById('btn-setting-currents');
     this.settingMistBtn = document.getElementById('btn-setting-mist');
     this.settingsResetBtn = document.getElementById('btn-settings-reset');
+    this.volumeButtons = Array.from(document.querySelectorAll('[data-volume]'));
     this.beamButtons = Array.from(document.querySelectorAll('[data-beam]'));
     this.backButtons = Array.from(document.querySelectorAll('[data-nav]'));
   }
@@ -926,6 +930,18 @@ export class GameUI {
     }
 
     // Settings controls
+    this.settingOceanBtn?.addEventListener('click', () => {
+      this.settings.oceanAudio = !this.settings.oceanAudio;
+      this._commitSettingChange();
+    });
+
+    for (const btn of this.volumeButtons) {
+      btn.addEventListener('click', () => {
+        this.settings.soundVolume = btn.getAttribute('data-volume') || 'high';
+        this._commitSettingChange();
+      });
+    }
+
     this.settingCurrentsBtn?.addEventListener('click', () => {
       this.settings.showCurrents = !this.settings.showCurrents;
       this._commitSettingChange();
@@ -1118,6 +1134,19 @@ export class GameUI {
       this.settingSoundBtn.textContent = soundOn ? 'ON' : 'OFF';
     }
 
+    if (this.settingOceanBtn) {
+      const on = this.settings.oceanAudio !== false;
+      this.settingOceanBtn.setAttribute('aria-pressed', String(on));
+      this.settingOceanBtn.classList.toggle('is-on', on);
+      this.settingOceanBtn.textContent = on ? 'ON' : 'OFF';
+    }
+
+    for (const btn of this.volumeButtons) {
+      const active = btn.getAttribute('data-volume') === (this.settings.soundVolume ?? 'high');
+      btn.classList.toggle('is-selected', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+
     if (this.settingCurrentsBtn) {
       const on = this.settings.showCurrents;
       this.settingCurrentsBtn.setAttribute('aria-pressed', String(on));
@@ -1141,6 +1170,8 @@ export class GameUI {
 
   _notifySettings() {
     this.sound?.setEnabled(this.settings.soundEnabled);
+    this.sound?.setVolume?.(this.settings.soundVolume ?? 'high');
+    this.sound?.setOceanEnabled?.(this.settings.oceanAudio !== false);
     this.onSettingsChange?.({ ...this.settings });
   }
 
