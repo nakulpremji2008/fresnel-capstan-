@@ -1,4 +1,8 @@
-import { evaluateCurrentState } from './physics.js';
+import {
+  evaluateCurrentState,
+  getFogBandPosition,
+  computeTargetVisibility
+} from './physics.js';
 
 /**
  * Visual environment & atmospheric effects module for G1167: Fresnel Capstan.
@@ -933,7 +937,206 @@ export class EffectsLayer {
   }
 
   /**
-   * Render volumetric Fresnel lighthouse beam, capstan prism beams, dock lantern pools,
+   * Render dynamic target indicators (berth docking reticle, corner brackets,
+   * approach chevrons) that dynamically dim when obscured by sea fog and brighten
+   * when pierced by lighthouse or capstan beacon rays.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {object} level
+   * @param {Array<object>} [capstans]
+   * @returns {{ fogDensity: number, beaconLight: number, visibility: number, obscured: boolean }}
+   */
+  renderTargetIndicators(ctx, level, capstans = []) {
+    const berth = level?.harbor?.berthZone;
+    if (!berth) {
+      return { fogDensity: 0, beaconLight: 0, visibility: 1, obscured: false };
+    }
+
+    const cx = berth.x + berth.width * 0.5;
+    const cy = berth.y + berth.height * 0.5;
+    const vis = computeTargetVisibility(cx, cy, level, capstans, this.elapsed);
+
+    const pulse = 0.78 + 0.22 * Math.sin(this.elapsed * 2.8);
+    const alpha = Math.max(0.14, vis.visibility * pulse);
+    const bracketColor = vis.beaconLight > 0.25
+      ? `rgba(253, 224, 71, ${Math.min(1, alpha + 0.15).toFixed(3)})`
+      : `rgba(94, 234, 212, ${alpha.toFixed(3)})`;
+
+    ctx.save();
+
+    // 1. Target docking corner brackets
+    const pad = 8;
+    const arm = 18;
+    const x0 = berth.x + pad;
+    const y0 = berth.y + pad;
+    const x1 = berth.x + berth.width - pad;
+    const y1 = berth.y + berth.height - pad;
+
+    ctx.strokeStyle = bracketColor;
+    ctx.lineWidth = vis.beaconLight > 0.25 ? 2.6 : 2;
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(x0, y0 + arm);
+    ctx.lineTo(x0, y0);
+    ctx.lineTo(x0 + arm, y0);
+    // Top-right
+    ctx.moveTo(x1 - arm, y0);
+    ctx.lineTo(x1, y0);
+    ctx.lineTo(x1, y0 + arm);
+    // Bottom-right
+    ctx.moveTo(x1, y1 - arm);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x1 - arm, y1);
+    // Bottom-left
+    ctx.moveTo(x0 + arm, y1);
+    ctx.lineTo(x0, y1);
+    ctx.lineTo(x0, y1 - arm);
+    ctx.stroke();
+
+    // 2. Concentric target beacon ring at berth center
+    const ringR = 20 + Math.sin(this.elapsed * 2.4) * 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+    ctx.strokeStyle = bracketColor;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = bracketColor;
+    ctx.fill();
+
+    // 3. Approach alignment chevrons just outside berth mouth
+    const entryX = berth.x - 14;
+    for (let i = 0; i < 2; i++) {
+      const shift = ((this.elapsed * 18 + i * 14) % 28) - 14;
+      ctx.beginPath();
+      ctx.moveTo(entryX + shift - 5, cy - 8);
+      ctx.lineTo(entryX + shift + 3, cy);
+      ctx.lineTo(entryX + shift - 5, cy + 8);
+      ctx.strokeStyle = `rgba(94, 234, 212, ${(alpha * 0.75).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // 4. Target label (dims strongly when obscured by fog)
+    ctx.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const labelText = vis.obscured ? 'TARGET OBSCURED' : `TARGET: ${berth.label}`;
+    ctx.fillStyle = vis.obscured
+      ? `rgba(186, 214, 230, ${(alpha * 0.85).toFixed(3)})`
+      : bracketColor;
+    ctx.fillText(labelText, cx, cy - ringR - 11);
+
+    ctx.restore();
+    return vis;
+  }
+
+  /**
+   * Render animated sea fog, moving refraction fog bands, and visibility reduction.
+   * Inactive on Level 1 (fog.enabled === false).
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ left: number, top: number, right: number, bottom: number }} bounds
+   * @param {object} level
+   * @param {Array<object>} [capstans]
+   */
+  renderSeaFog(ctx, bounds, level, capstans = []) {
+    const fog = level?.fog;
+    if (!fog || !fog.enabled || (fog.intensity ?? 0) <= 0) return;
+
+    const { left, top, right, bottom } = bounds;
+    const width = right - left;
+    const height = bottom - top;
+    const intensity = fog.intensity ?? 0.5;
+
+    ctx.save();
+
+    // 1. Ambient visibility-reduction veil across the sea
+    const ambient = (fog.ambientHaze ?? 0) * Math.min(1, 0.55 + intensity * 0.55);
+    if (ambient > 0.005) {
+      ctx.fillStyle = `rgba(155, 190, 212, ${ambient.toFixed(3)})`;
+      ctx.fillRect(left, top, width, height);
+    }
+
+    // 2. Moving multi-layered sea-fog bands
+    for (const band of fog.bands ?? []) {
+      const center = getFogBandPosition(band, this.elapsed, level.worldSize);
+      const halfW = (band.width ?? 260) * 0.5;
+      const halfH = (band.height ?? 420) * 0.5;
+      const bandAlpha = Math.min(0.76, (band.density ?? 1) * intensity * 0.68);
+
+      ctx.save();
+      ctx.translate(center.x, center.y);
+      ctx.rotate(band.angle ?? 0);
+
+      // Outer feathered mist plume
+      ctx.save();
+      ctx.scale(1, halfH / halfW);
+      const outerGrad = ctx.createRadialGradient(0, 0, halfW * 0.14, 0, 0, halfW);
+      outerGrad.addColorStop(0, `rgba(198, 224, 240, ${bandAlpha.toFixed(3)})`);
+      outerGrad.addColorStop(0.55, `rgba(176, 208, 228, ${(bandAlpha * 0.58).toFixed(3)})`);
+      outerGrad.addColorStop(1, 'rgba(176, 208, 228, 0)');
+      ctx.fillStyle = outerGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, halfW, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Inner swirling refraction wisps inside the fog band
+      for (let w = -1; w <= 1; w++) {
+        const wy = w * halfH * 0.36 + Math.sin(this.elapsed * 0.9 + w) * 14;
+        const wx = Math.cos(this.elapsed * 0.7 + w * 2) * halfW * 0.14;
+        const wispR = halfW * 0.62;
+        const wispGrad = ctx.createRadialGradient(wx, wy, wispR * 0.1, wx, wy, wispR);
+        wispGrad.addColorStop(0, `rgba(220, 238, 248, ${(bandAlpha * 0.42).toFixed(3)})`);
+        wispGrad.addColorStop(1, 'rgba(220, 238, 248, 0)');
+        ctx.fillStyle = wispGrad;
+        ctx.beginPath();
+        ctx.arc(wx, wy, wispR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    // 3. Prismatic refraction scatter where lighthouse beacon ray enters fog bands
+    const lh = level.lighthouse;
+    if (lh && (fog.bands?.length ?? 0) > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (const band of fog.bands) {
+        const center = getFogBandPosition(band, this.elapsed, level.worldSize);
+        const dx = center.x - lh.x;
+        const dy = center.y - lh.y;
+        const dist = Math.hypot(dx, dy);
+        const diff = Math.abs(this._normalizeAngle(Math.atan2(dy, dx) - lh.beamAngle));
+        if (dist < lh.beamRange && diff < lh.beamSpread * 1.6) {
+          const strength = (1 - diff / (lh.beamSpread * 1.6)) * intensity;
+          const refractR = Math.min(band.width, band.height) * 0.48;
+          const refractGrad = ctx.createRadialGradient(
+            center.x,
+            center.y,
+            12,
+            center.x,
+            center.y,
+            refractR
+          );
+          refractGrad.addColorStop(0, `rgba(254, 240, 138, ${(0.22 * strength).toFixed(3)})`);
+          refractGrad.addColorStop(0.5, `rgba(94, 234, 212, ${(0.12 * strength).toFixed(3)})`);
+          refractGrad.addColorStop(1, 'rgba(94, 234, 212, 0)');
+          ctx.fillStyle = refractGrad;
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, refractR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    void capstans;
+    ctx.restore();
+  }
+
+  /**
+   * Render volumetric Fresnel lighthouse beam rays, capstan prism beams, dock lantern pools,
    * and atmospheric mist particles.
    * @param {CanvasRenderingContext2D} ctx
    * @param {object} level
@@ -943,8 +1146,9 @@ export class EffectsLayer {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    // 1. Primary Lighthouse Fresnel sweeping beam (double-ended maritime optic)
+    // 1. Primary Lighthouse Fresnel sweeping beam & refracted rays
     const lh = level.lighthouse;
+    const fogIntensity = level.fog?.enabled ? level.fog.intensity ?? 0 : 0;
     const beamScale =
       this.settings.beamIntensity === 'low'
         ? 0.45
@@ -962,6 +1166,28 @@ export class EffectsLayer {
       `rgba(253, 224, 71, ${(0.24 * beamScale).toFixed(3)})`,
       `rgba(246, 201, 93, ${(0.08 * beamScale).toFixed(3)})`
     );
+
+    // Individual refracted Fresnel beacon rays fanning slightly when cutting through fog
+    const rayOffsets = [-0.075, 0, 0.075];
+    for (const offset of rayOffsets) {
+      const rayAlpha = (0.09 + fogIntensity * 0.14) * beamScale;
+      const raySpread = offset === 0 ? 0.025 : 0.018;
+      const innerColor =
+        offset === 0
+          ? `rgba(255, 251, 235, ${rayAlpha.toFixed(3)})`
+          : `rgba(153, 246, 228, ${(rayAlpha * 0.75).toFixed(3)})`;
+      this._renderBeamCone(
+        ctx,
+        lh.x,
+        lh.y,
+        lh.beamRange * (0.94 + fogIntensity * 0.12),
+        lh.beamAngle + offset,
+        raySpread,
+        innerColor,
+        'rgba(246, 201, 93, 0.02)'
+      );
+    }
+
     this._renderBeamCone(
       ctx,
       lh.x,
@@ -975,7 +1201,7 @@ export class EffectsLayer {
 
     // 2. Beacon-Prism Capstan beams
     for (const c of capstans) {
-      const innerAlpha = (0.20 * beamScale).toFixed(3);
+      const innerAlpha = ((0.20 + fogIntensity * 0.08) * beamScale).toFixed(3);
       const midAlpha = (0.06 * beamScale).toFixed(3);
       const innerColor = c.prismColor === '#5eead4'
         ? `rgba(94, 234, 212, ${innerAlpha})`
@@ -986,23 +1212,17 @@ export class EffectsLayer {
       this._renderBeamCone(ctx, c.x, c.y, c.beamRange, c.angle, c.beamSpread, innerColor, midColor);
     }
 
-    // 3. Warm dock lantern pools reflecting on harbor water
+    // 3. Warm dock lantern pools reflecting on harbor water (fair navigation clue in fog)
     for (const lantern of level.harbor.lanterns) {
       const flicker = 0.92 + 0.08 * Math.sin(this.elapsed * 4.5 + lantern.x);
-      const pool = ctx.createRadialGradient(
-        lantern.x,
-        lantern.y,
-        2,
-        lantern.x,
-        lantern.y,
-        46 * flicker
-      );
-      pool.addColorStop(0, 'rgba(253, 224, 120, 0.28)');
-      pool.addColorStop(0.5, 'rgba(245, 158, 11, 0.10)');
+      const radius = (46 + fogIntensity * 14) * flicker;
+      const pool = ctx.createRadialGradient(lantern.x, lantern.y, 2, lantern.x, lantern.y, radius);
+      pool.addColorStop(0, 'rgba(253, 224, 120, 0.34)');
+      pool.addColorStop(0.5, 'rgba(245, 158, 11, 0.12)');
       pool.addColorStop(1, 'rgba(245, 158, 11, 0)');
       ctx.fillStyle = pool;
       ctx.beginPath();
-      ctx.arc(lantern.x, lantern.y, 46 * flicker, 0, Math.PI * 2);
+      ctx.arc(lantern.x, lantern.y, radius, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1026,24 +1246,6 @@ export class EffectsLayer {
     }
 
     ctx.restore();
-
-    // 5. Drifting coastal fog banks for Storm & Fog levels
-    const fogAlpha = level.weather?.fogAlpha ?? 0;
-    if (fogAlpha > 0) {
-      ctx.save();
-      for (let i = 0; i < 4; i++) {
-        const fx = ((i * 340 + this.elapsed * (16 + i * 5)) % 1560) - 180;
-        const fy = 120 + i * 165 + Math.sin(this.elapsed * 0.4 + i) * 26;
-        const fogGrad = ctx.createRadialGradient(fx, fy, 30, fx, fy, 260);
-        fogGrad.addColorStop(0, `rgba(186, 214, 230, ${fogAlpha.toFixed(3)})`);
-        fogGrad.addColorStop(1, 'rgba(186, 214, 230, 0)');
-        ctx.fillStyle = fogGrad;
-        ctx.beginPath();
-        ctx.arc(fx, fy, 260, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
   }
 
   /**
@@ -1194,26 +1396,19 @@ export class EffectsLayer {
    * @param {{ x:number, y:number, width:number, height:number, label:string }} berth
    */
   _renderBerthZone(ctx, berth) {
-    const pulse = 0.35 + 0.15 * Math.sin(this.elapsed * 2.2);
     ctx.save();
 
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.05)';
     ctx.beginPath();
     ctx.roundRect(berth.x, berth.y, berth.width, berth.height, 10);
     ctx.fill();
 
     ctx.setLineDash([10, 8]);
     ctx.lineDashOffset = -this.elapsed * 12;
-    ctx.strokeStyle = `rgba(94, 234, 212, ${pulse.toFixed(3)})`;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(94, 234, 212, 0.25)';
+    ctx.lineWidth = 1.6;
     ctx.stroke();
     ctx.setLineDash([]);
-
-    ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.fillStyle = 'rgba(153, 246, 228, 0.55)';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(berth.label, berth.x + berth.width * 0.5, berth.y + berth.height * 0.5);
 
     ctx.restore();
   }

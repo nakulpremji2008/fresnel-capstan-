@@ -12,6 +12,13 @@ export const LEVELS = [
     description: 'Master single-capstan winching and guide a cargo barge into calm harbor berth.',
     worldSize: { width: 1200, height: 720 },
     weather: { waveAmp: 1.0, fogAlpha: 0 },
+    fog: {
+      enabled: false,
+      intensity: 0,
+      ambientHaze: 0,
+      summary: 'Clear Skies',
+      bands: []
+    },
 
     landmasses: {
       headland: [
@@ -196,7 +203,17 @@ export const LEVELS = [
     difficulty: 'Normal',
     description: 'Thread twin capstan relays between granite shoals and steady cross-currents.',
     worldSize: { width: 1200, height: 720 },
-    weather: { waveAmp: 1.15, fogAlpha: 0 },
+    weather: { waveAmp: 1.15, fogAlpha: 0.04 },
+    fog: {
+      enabled: true,
+      intensity: 0.48,
+      ambientHaze: 0.06,
+      summary: 'Light Fog Bands',
+      bands: [
+        { x0: 840, y0: 360, width: 280, height: 420, vx: 24, vy: 0, angle: -0.18, density: 0.95, waveAmp: 14, waveFreq: 0.45, phase: 0 },
+        { x0: 380, y0: 260, width: 250, height: 360, vx: 18, vy: 6, angle: 0.2, density: 0.8, waveAmp: 12, waveFreq: 0.5, phase: 1.9 }
+      ]
+    },
 
     landmasses: {
       headland: [
@@ -383,7 +400,18 @@ export const LEVELS = [
     difficulty: 'Medium',
     description: 'Coordinate two heavy cargo barges simultaneously across opposing harbor lanes.',
     worldSize: { width: 1200, height: 720 },
-    weather: { waveAmp: 1.25, fogAlpha: 0.04 },
+    weather: { waveAmp: 1.25, fogAlpha: 0.08 },
+    fog: {
+      enabled: true,
+      intensity: 0.64,
+      ambientHaze: 0.11,
+      summary: 'Drifting Fog Banks',
+      bands: [
+        { x0: 880, y0: 375, width: 320, height: 460, vx: 32, vy: -8, angle: -0.22, density: 1.0, waveAmp: 16, waveFreq: 0.55, phase: 0.4 },
+        { x0: 490, y0: 230, width: 280, height: 340, vx: 26, vy: 10, angle: 0.15, density: 0.9, waveAmp: 14, waveFreq: 0.6, phase: 2.1 },
+        { x0: 220, y0: 520, width: 300, height: 320, vx: 22, vy: -12, angle: -0.12, density: 0.85, waveAmp: 15, waveFreq: 0.5, phase: 3.7 }
+      ]
+    },
 
     landmasses: {
       headland: [
@@ -609,7 +637,19 @@ export const LEVELS = [
     difficulty: 'Hard',
     description: 'Cut through thick coastal fog and surging storm swells using the Fresnel beacon.',
     worldSize: { width: 1200, height: 720 },
-    weather: { waveAmp: 1.75, fogAlpha: 0.22 },
+    weather: { waveAmp: 1.75, fogAlpha: 0.18 },
+    fog: {
+      enabled: true,
+      intensity: 0.82,
+      ambientHaze: 0.18,
+      summary: 'Dense Storm Fog',
+      bands: [
+        { x0: 900, y0: 380, width: 360, height: 500, vx: 44, vy: -14, angle: -0.25, density: 1.0, waveAmp: 20, waveFreq: 0.75, phase: 0.2 },
+        { x0: 540, y0: 240, width: 330, height: 380, vx: 38, vy: 16, angle: 0.24, density: 0.95, waveAmp: 18, waveFreq: 0.7, phase: 1.6 },
+        { x0: 320, y0: 500, width: 340, height: 360, vx: -32, vy: 12, angle: -0.15, density: 0.9, waveAmp: 16, waveFreq: 0.65, phase: 3.1 },
+        { x0: 720, y0: 140, width: 290, height: 320, vx: 40, vy: 14, angle: 0.1, density: 0.85, waveAmp: 14, waveFreq: 0.8, phase: 4.5 }
+      ]
+    },
 
     landmasses: {
       headland: [
@@ -835,7 +875,19 @@ export const LEVELS = [
     difficulty: 'Master',
     description: 'Synchronize three prism capstans through treacherous reefs and gale-force surges.',
     worldSize: { width: 1200, height: 720 },
-    weather: { waveAmp: 1.55, fogAlpha: 0.12 },
+    weather: { waveAmp: 1.55, fogAlpha: 0.2 },
+    fog: {
+      enabled: true,
+      intensity: 0.9,
+      ambientHaze: 0.22,
+      summary: 'Refraction Gale Fog',
+      bands: [
+        { x0: 890, y0: 380, width: 380, height: 520, vx: -48, vy: 16, angle: 0.28, density: 1.0, waveAmp: 22, waveFreq: 0.85, phase: 0.5 },
+        { x0: 580, y0: 270, width: 350, height: 420, vx: 46, vy: -18, angle: -0.26, density: 1.0, waveAmp: 20, waveFreq: 0.8, phase: 1.8 },
+        { x0: 360, y0: 520, width: 350, height: 380, vx: 42, vy: 14, angle: 0.18, density: 0.92, waveAmp: 18, waveFreq: 0.75, phase: 3.3 },
+        { x0: 140, y0: 190, width: 310, height: 340, vx: -38, vy: -14, angle: -0.14, density: 0.88, waveAmp: 16, waveFreq: 0.9, phase: 4.9 }
+      ]
+    },
 
     landmasses: {
       headland: [

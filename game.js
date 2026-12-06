@@ -4,6 +4,7 @@ import {
   AnchorBuoy,
   AnchorChain,
   resolveChainEndpoint,
+  computeTargetVisibility,
   normalizeAngle
 } from './physics.js';
 import { LEVELS, getLevel } from './levels.js';
@@ -252,7 +253,8 @@ export class Game {
 
     this.ui.setStatus({
       level: `Level ${this.level.number ?? '1'}: ${this.level.name}`,
-      current: `Tide: ${this.level.currentSummary ?? 'Steady'}`
+      current: `Tide: ${this.level.currentSummary ?? 'Steady'}`,
+      fog: `Fog: ${this.level.fog?.summary ?? 'Clear Skies'}`
     });
 
     if (this.width > 0 && this.height > 0) {
@@ -473,6 +475,21 @@ export class Game {
 
     if (this.state === GAME_STATES.PLAYING) {
       this._syncCapstanDock();
+      const berth = this.level.harbor?.berthZone;
+      if (berth && this.level.fog?.enabled) {
+        const vis = computeTargetVisibility(
+          berth.x + berth.width * 0.5,
+          berth.y + berth.height * 0.5,
+          this.level,
+          this.capstans,
+          this.effects.elapsed
+        );
+        this.ui.setStatus({
+          fog: vis.obscured
+            ? `Fog: ${this.level.fog.summary} (Target Obscured)`
+            : `Fog: ${this.level.fog.summary}`
+        });
+      }
     }
 
     this.controls.consumeFrameEvents();
@@ -509,27 +526,33 @@ export class Game {
     // 4. Headland, breakwater, harbor & docks
     this.effects.renderHarborAndLand(ctx, this.level);
 
-    // 5. Anchor buoys & simulated multi-segment anchor chains
+    // 5. Dynamic target indicators (dimmed when obscured by sea fog)
+    this.effects.renderTargetIndicators(ctx, this.level, this.capstans);
+
+    // 6. Anchor buoys & simulated multi-segment anchor chains
     this.effects.renderAnchorBuoys(ctx, this.buoys);
     this.effects.renderAnchorChains(ctx, this._resolveChainSegments());
     if (this.state === GAME_STATES.PLAYING && this.connectMode) {
       this.effects.renderChainConnectionPreview(ctx, this._getChainConnectionPreview());
     }
 
-    // 6. Heavy cargo barges
+    // 7. Heavy cargo barges
     for (const barge of this.barges) {
       barge.render(ctx);
     }
 
-    // 7. Beacon-prism capstans
+    // 8. Beacon-prism capstans
     for (const capstan of this.capstans) {
       capstan.render(ctx);
     }
 
-    // 8. Coastal lighthouse
+    // 9. Animated sea-fog bands & visibility reduction (inactive on Level 1)
+    this.effects.renderSeaFog(ctx, viewBounds, this.level, this.capstans);
+
+    // 10. Coastal lighthouse (visible landmark above sea fog)
     this.effects.renderLighthouse(ctx, this.level.lighthouse);
 
-    // 9. Atmospheric lighting & volumetric Fresnel beams
+    // 11. Atmospheric lighting, lighthouse beacon rays & dock lantern navigation clues
     this.effects.renderAtmosphericLighting(ctx, this.level, this.capstans);
 
     ctx.restore();

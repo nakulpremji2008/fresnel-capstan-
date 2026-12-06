@@ -1073,3 +1073,136 @@ export class PhysicsWorld {
     return events;
   }
 }
+
+/**
+ * Compute wrapped world-space center of an animated sea-fog band at elapsed time.
+ * @param {object} band
+ * @param {number} [elapsed=0]
+ * @param {{ width: number, height: number }} [worldSize]
+ * @returns {{ x: number, y: number }}
+ */
+export function getFogBandPosition(band, elapsed = 0, worldSize = { width: 1200, height: 720 }) {
+  const w = band.width ?? 260;
+  const h = band.height ?? 420;
+  const spanX = worldSize.width + w * 2;
+  const spanY = worldSize.height + h * 2;
+
+  const rawX = (band.x0 ?? 0) + (band.vx ?? 0) * elapsed + w;
+  const rawY = (band.y0 ?? 0) + (band.vy ?? 0) * elapsed + h;
+
+  const wrappedX = ((rawX % spanX) + spanX) % spanX - w;
+  const wrappedY = ((rawY % spanY) + spanY) % spanY - h;
+
+  const sway = Math.sin(elapsed * (band.waveFreq ?? 0.55) + (band.phase ?? 0)) * (band.waveAmp ?? 14);
+  return {
+    x: wrappedX,
+    y: wrappedY + sway
+  };
+}
+
+/**
+ * Sample total sea-fog density [0..1] at world position (x, y).
+ * Returns 0 when fog is disabled (e.g. Level 1).
+ * @param {number} x
+ * @param {number} y
+ * @param {object | null | undefined} fogConfig
+ * @param {number} [elapsed=0]
+ * @param {{ width: number, height: number }} [worldSize]
+ * @returns {number}
+ */
+export function sampleFogAt(x, y, fogConfig, elapsed = 0, worldSize = { width: 1200, height: 720 }) {
+  if (!fogConfig || !fogConfig.enabled || (fogConfig.intensity ?? 0) <= 0) {
+    return 0;
+  }
+
+  let bandPeak = 0;
+  const bands = fogConfig.bands ?? [];
+
+  for (const band of bands) {
+    const center = getFogBandPosition(band, elapsed, worldSize);
+    const dx = x - center.x;
+    const dy = y - center.y;
+    const angle = -(band.angle ?? 0);
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const lx = dx * cos - dy * sin;
+    const ly = dx * sin + dy * cos;
+
+    const halfW = (band.width ?? 240) * 0.5;
+    const halfH = (band.height ?? 380) * 0.5;
+    const r2 = (lx * lx) / (halfW * halfW) + (ly * ly) / (halfH * halfH);
+
+    if (r2 < 1) {
+      const contrib = Math.pow(1 - r2, 1.45) * (band.density ?? 1);
+      bandPeak = Math.min(1, bandPeak + contrib * 0.88);
+    }
+  }
+
+  const total = (fogConfig.ambientHaze ?? 0) + bandPeak * (fogConfig.intensity ?? 0);
+  return Math.max(0, Math.min(1, total));
+}
+
+/**
+ * Compute normalized Fresnel beacon illumination [0..1] at (x, y)
+ * from the coastal lighthouse and capstan prism beams.
+ * @param {number} x
+ * @param {number} y
+ * @param {object} lighthouse
+ * @param {Array<object>} [capstans]
+ * @returns {number}
+ */
+export function computeBeaconIlluminationAt(x, y, lighthouse, capstans = []) {
+  let maxLight = 0;
+
+  if (lighthouse) {
+    const dx = x - lighthouse.x;
+    const dy = y - lighthouse.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= lighthouse.beamRange) {
+      const diff = Math.abs(normalizeAngle(Math.atan2(dy, dx) - lighthouse.beamAngle));
+      const cone = lighthouse.beamSpread * 1.25;
+      if (diff <= cone) {
+        const angularFalloff = 1 - diff / cone;
+        const rangeFalloff = 1 - (dist / lighthouse.beamRange) * 0.45;
+        maxLight = Math.max(maxLight, angularFalloff * rangeFalloff);
+      }
+    }
+  }
+
+  for (const cap of capstans) {
+    const dx = x - cap.x;
+    const dy = y - cap.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= (cap.beamRange ?? 300)) {
+      const diff = Math.abs(normalizeAngle(Math.atan2(dy, dx) - cap.angle));
+      const cone = (cap.beamSpread ?? 0.16) * 1.3;
+      if (diff <= cone) {
+        const angularFalloff = 1 - diff / cone;
+        const rangeFalloff = 1 - (dist / (cap.beamRange ?? 300)) * 0.5;
+        maxLight = Math.max(maxLight, angularFalloff * rangeFalloff * 0.85);
+      }
+    }
+  }
+
+  return Math.max(0, Math.min(1, maxLight));
+}
+
+/**
+ * Evaluate dynamic target visibility at (x, y), combining sea-fog obscuration
+ * with temporary penetration by lighthouse and capstan beacon rays.
+ * @param {number} x
+ * @param {number} y
+ * @param {object} level
+ * @param {Array<object>} [capstans]
+ * @param {number} [elapsed=0]
+ * @returns {{ fogDensity: number, beaconLight: number, effectiveFog: number, visibility: number, obscured: boolean }}
+ */
+export function computeTargetVisibility(x, y, level, capstans = [], elapsed = 0) {
+  const fogDensity = sampleFogAt(x, y, level?.fog, elapsed, level?.worldSize);
+  const beaconLight = computeBeaconIlluminationAt(x, y, level?.lighthouse, capstans);
+  const effectiveFog = Math.max(0, fogDensity * (1 - beaconLight * 0.72));
+  const visibility = Math.max(0.14, Math.min(1, 1 - effectiveFog * 1.05));
+  const obscured = fogDensity >= 0.28 && visibility < 0.72;
+
+  return { fogDensity, beaconLight, effectiveFog, visibility, obscured };
+}
