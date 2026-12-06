@@ -151,17 +151,33 @@ export const LEVELS = [
       }
     ],
 
+    currentSummary: 'Steady Tide',
     currents: [
       {
+        id: 'current-basin-steady',
+        label: 'STEADY 1.5 KT',
+        pattern: 'steady',
+        points: [
+          { x: 425, y: 315 },
+          { x: 585, y: 340 },
+          { x: 740, y: 355 },
+          { x: 905, y: 365 }
+        ],
+        width: 108,
+        speed: 22
+      },
+      {
         id: 'current-calm',
+        label: 'OUTER DRIFT',
+        pattern: 'steady',
         points: [
           { x: 350, y: 155 },
           { x: 560, y: 185 },
           { x: 780, y: 165 },
           { x: 945, y: 140 }
         ],
-        width: 66,
-        speed: 36
+        width: 68,
+        speed: 32
       }
     ],
 
@@ -317,28 +333,37 @@ export const LEVELS = [
       }
     ],
 
+    currentSummary: 'Pulsing Cross-Tide',
     currents: [
       {
-        id: 'current-narrows-top',
+        id: 'current-narrows-mid',
+        label: 'PULSING 2.8 KT',
+        pattern: 'pulsing',
+        frequency: 0.7,
+        phase: 0,
         points: [
-          { x: 315, y: 110 },
-          { x: 525, y: 140 },
-          { x: 745, y: 220 },
-          { x: 925, y: 155 }
+          { x: 375, y: 292 },
+          { x: 535, y: 332 },
+          { x: 675, y: 368 },
+          { x: 825, y: 386 }
         ],
-        width: 68,
-        speed: 55
+        width: 104,
+        speed: 34
       },
       {
         id: 'current-narrows-low',
+        label: 'SHOAL SWELL',
+        pattern: 'pulsing',
+        frequency: 0.7,
+        phase: 1.8,
         points: [
-          { x: 185, y: 585 },
-          { x: 440, y: 610 },
-          { x: 720, y: 485 },
-          { x: 910, y: 575 }
+          { x: 215, y: 575 },
+          { x: 455, y: 595 },
+          { x: 715, y: 495 },
+          { x: 910, y: 565 }
         ],
-        width: 76,
-        speed: 58
+        width: 78,
+        speed: 48
       }
     ],
 
@@ -535,28 +560,35 @@ export const LEVELS = [
       }
     ],
 
+    currentSummary: 'Alternating Tidal Lanes',
     currents: [
       {
-        id: 'current-dual-1',
+        id: 'current-dual-north',
+        label: 'STEADY 3.0 KT',
+        pattern: 'steady',
         points: [
-          { x: 355, y: 125 },
-          { x: 540, y: 165 },
-          { x: 745, y: 188 },
-          { x: 935, y: 135 }
+          { x: 390, y: 205 },
+          { x: 555, y: 238 },
+          { x: 715, y: 262 },
+          { x: 875, y: 295 }
         ],
-        width: 72,
-        speed: 52
+        width: 98,
+        speed: 38
       },
       {
-        id: 'current-dual-2',
+        id: 'current-dual-south',
+        label: 'TIDAL REVERSAL',
+        pattern: 'alternating',
+        frequency: 0.45,
+        phase: 0,
         points: [
-          { x: 140, y: 615 },
-          { x: 390, y: 605 },
-          { x: 675, y: 585 },
-          { x: 920, y: 615 }
+          { x: 265, y: 525 },
+          { x: 455, y: 538 },
+          { x: 645, y: 520 },
+          { x: 835, y: 505 }
         ],
-        width: 80,
-        speed: 56
+        width: 104,
+        speed: 44
       }
     ],
 
@@ -752,28 +784,37 @@ export const LEVELS = [
       }
     ],
 
+    currentSummary: 'Storm Surge',
     currents: [
       {
-        id: 'current-storm-1',
+        id: 'current-storm-north',
+        label: 'SURGE 4.8 KT',
+        pattern: 'surge',
+        frequency: 0.85,
+        phase: 0,
         points: [
-          { x: 325, y: 125 },
-          { x: 520, y: 110 },
-          { x: 740, y: 165 },
-          { x: 950, y: 125 }
+          { x: 335, y: 188 },
+          { x: 510, y: 225 },
+          { x: 665, y: 258 },
+          { x: 875, y: 290 }
         ],
-        width: 78,
-        speed: 74
+        width: 112,
+        speed: 58
       },
       {
-        id: 'current-storm-2',
+        id: 'current-storm-south',
+        label: 'SURGE 5.1 KT',
+        pattern: 'surge',
+        frequency: 0.85,
+        phase: 1.5,
         points: [
-          { x: 165, y: 605 },
-          { x: 430, y: 635 },
-          { x: 705, y: 585 },
-          { x: 935, y: 620 }
+          { x: 245, y: 538 },
+          { x: 445, y: 525 },
+          { x: 650, y: 502 },
+          { x: 880, y: 538 }
         ],
-        width: 84,
-        speed: 78
+        width: 114,
+        speed: 62
       }
     ],
 
@@ -969,28 +1010,51 @@ export const LEVELS = [
       }
     ],
 
+    currentSummary: 'Gale Multi-Currents',
     currents: [
       {
-        id: 'current-gale-1',
+        id: 'current-gale-north',
+        label: 'GALE 5.5 KT',
+        pattern: 'surge',
+        frequency: 0.95,
+        phase: 0,
         points: [
-          { x: 310, y: 130 },
-          { x: 520, y: 115 },
-          { x: 750, y: 155 },
-          { x: 960, y: 118 }
+          { x: 365, y: 210 },
+          { x: 555, y: 235 },
+          { x: 735, y: 262 },
+          { x: 905, y: 292 }
         ],
-        width: 74,
-        speed: 78
+        width: 105,
+        speed: 64
       },
       {
-        id: 'current-gale-2',
+        id: 'current-gale-center',
+        label: 'REVERSING 4.2 KT',
+        pattern: 'alternating',
+        frequency: 0.55,
+        phase: 0.8,
         points: [
-          { x: 155, y: 605 },
-          { x: 425, y: 638 },
-          { x: 700, y: 605 },
-          { x: 935, y: 625 }
+          { x: 410, y: 412 },
+          { x: 585, y: 382 },
+          { x: 765, y: 392 }
         ],
-        width: 82,
-        speed: 82
+        width: 94,
+        speed: 52
+      },
+      {
+        id: 'current-gale-south',
+        label: 'GALE 5.8 KT',
+        pattern: 'pulsing',
+        frequency: 1.05,
+        phase: 1.2,
+        points: [
+          { x: 235, y: 540 },
+          { x: 455, y: 525 },
+          { x: 675, y: 532 },
+          { x: 895, y: 562 }
+        ],
+        width: 110,
+        speed: 68
       }
     ],
 

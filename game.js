@@ -245,12 +245,14 @@ export class Game {
 
     this.entities = [...this.rocks, ...this.buoys, ...this.barges, ...this.capstans];
     this.chains = this.physics.initializeChains(this.level.chains, this.entityMap);
+    this.effects._currentOffsets?.clear();
 
     // Select first capstan node by default
     this.selectCapstan(this.capstans[0] ?? null);
 
     this.ui.setStatus({
-      level: `Level ${this.level.number ?? '1'}: ${this.level.name}`
+      level: `Level ${this.level.number ?? '1'}: ${this.level.name}`,
+      current: `Tide: ${this.level.currentSummary ?? 'Steady'}`
     });
 
     if (this.width > 0 && this.height > 0) {
@@ -451,7 +453,7 @@ export class Game {
       }
     }
 
-    this.effects.update(dt);
+    this.effects.update(dt, this.level.currents);
 
     // Rotate coastal lighthouse Fresnel optic via delta time
     const lh = this.level.lighthouse;
@@ -465,7 +467,8 @@ export class Game {
       rocks: this.rocks,
       buoys: this.buoys,
       chains: this.chains,
-      entityMap: this.entityMap
+      entityMap: this.entityMap,
+      elapsed: this.effects.elapsed
     });
 
     if (this.state === GAME_STATES.PLAYING) {

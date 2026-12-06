@@ -591,14 +591,51 @@ export class AnchorChain {
 }
 
 /**
+ * Evaluate instantaneous signed flow speed, intensity, and reversal state
+ * for a dynamic ocean current pattern at elapsed simulation time.
+ * @param {object} current
+ * @param {number} [elapsed=0]
+ * @returns {{ signedSpeed: number, absSpeed: number, directionSign: number, intensity: number, reversing: boolean, pattern: string }}
+ */
+export function evaluateCurrentState(current, elapsed = 0) {
+  const baseSpeed = current.speed ?? 45;
+  const pattern = current.pattern ?? 'steady';
+  const freq = current.frequency ?? 0.65;
+  const phase = current.phase ?? 0;
+
+  let factor = 1;
+  let reversing = false;
+
+  if (pattern === 'pulsing') {
+    factor = 0.82 + 0.34 * Math.sin(elapsed * freq + phase);
+  } else if (pattern === 'alternating') {
+    const wave = Math.cos(elapsed * freq + phase);
+    // Smooth cosine reversal with soft plateau
+    factor = Math.sign(wave) * Math.pow(Math.abs(wave), 0.75);
+    reversing = Math.abs(wave) < 0.28;
+  } else if (pattern === 'surge') {
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * freq + phase);
+    factor = 0.45 + 0.95 * Math.pow(pulse, 1.5);
+  }
+
+  const signedSpeed = baseSpeed * factor;
+  const absSpeed = Math.abs(signedSpeed);
+  const directionSign = signedSpeed >= 0 ? 1 : -1;
+  const intensity = Math.min(1.4, absSpeed / Math.max(1, Math.abs(baseSpeed)));
+
+  return { signedSpeed, absSpeed, directionSign, intensity, reversing, pattern };
+}
+
+/**
  * Sample the 2D ocean current velocity vector at world position (x, y)
  * from level current channels with smooth cross-channel falloff.
  * @param {number} x
  * @param {number} y
- * @param {Array<{ points: Array<{x:number,y:number}>, width: number, speed: number }>} currents
+ * @param {Array<object>} currents
+ * @param {number} [elapsed=0]
  * @returns {{ vx: number, vy: number, strength: number }}
  */
-export function sampleOceanCurrentAt(x, y, currents = []) {
+export function sampleOceanCurrentAt(x, y, currents = [], elapsed = 0) {
   let vx = 0;
   let vy = 0;
   let maxStrength = 0;
@@ -607,7 +644,7 @@ export function sampleOceanCurrentAt(x, y, currents = []) {
     const pts = current.points;
     if (!pts || pts.length < 2) continue;
 
-    const halfWidth = (current.width ?? 70) * 0.65;
+    const halfWidth = (current.width ?? 75) * 0.75;
     let bestDistSq = Infinity;
     let bestDirX = 0;
     let bestDirY = 0;
@@ -633,11 +670,12 @@ export function sampleOceanCurrentAt(x, y, currents = []) {
     const dist = Math.sqrt(bestDistSq);
     if (dist < halfWidth) {
       const ratio = 1 - dist / halfWidth;
-      const falloff = ratio * ratio; // smooth quadratic channel edge falloff
-      const flowSpeed = (current.speed ?? 45) * falloff;
+      const falloff = ratio * ratio;
+      const evalState = evaluateCurrentState(current, elapsed);
+      const flowSpeed = evalState.signedSpeed * falloff;
       vx += bestDirX * flowSpeed;
       vy += bestDirY * flowSpeed;
-      maxStrength = Math.max(maxStrength, falloff);
+      maxStrength = Math.max(maxStrength, falloff * evalState.intensity);
     }
   }
 
@@ -649,7 +687,7 @@ export class PhysicsWorld {
     this.linearDamping = 2.6;
     this.angularDamping = 3.4;
     this.maxChainConnectDistance = 580;
-    this.currentCoupling = 1.45;
+    this.currentCoupling = 1.85;
     this.lastCollisions = [];
   }
 
@@ -786,7 +824,8 @@ export class PhysicsWorld {
       rocks = [],
       buoys = [],
       chains = null,
-      entityMap = null
+      entityMap = null,
+      elapsed = 0
     } = state;
 
     for (const capstan of capstans) {
@@ -803,9 +842,9 @@ export class PhysicsWorld {
       }
     }
 
-    // 1. Apply ocean current forces to barges inside current channels
+    // 1. Apply dynamic ocean current forces continuously to barges
     if (Array.isArray(level.currents)) {
-      this._applyCurrentForces(barges, level.currents);
+      this._applyCurrentForces(barges, level.currents, elapsed);
     }
 
     // 2. Step dynamic anchor chains & accumulate chain pulling forces on barges
@@ -833,22 +872,43 @@ export class PhysicsWorld {
   }
 
   /**
-   * Apply hydrodynamic ocean current forces to barges based on local channel velocity.
+   * Apply hydrodynamic ocean current forces to barges based on local channel velocity
+   * and slight bow/stern current shear for realistic weathervaning.
    * @param {Array<GameObject>} barges
    * @param {Array<object>} currents
+   * @param {number} [elapsed=0]
    */
-  _applyCurrentForces(barges, currents) {
+  _applyCurrentForces(barges, currents, elapsed = 0) {
     for (const barge of barges) {
-      const flow = sampleOceanCurrentAt(barge.x, barge.y, currents);
-      if (flow.strength <= 0.001) continue;
+      const centerFlow = sampleOceanCurrentAt(barge.x, barge.y, currents, elapsed);
+      const bowPt = typeof barge.getBowPoint === 'function' ? barge.getBowPoint() : null;
+      const sternPt = typeof barge.getSternPoint === 'function' ? barge.getSternPoint() : null;
+      const bowFlow = bowPt ? sampleOceanCurrentAt(bowPt.x, bowPt.y, currents, elapsed) : centerFlow;
+      const sternFlow = sternPt ? sampleOceanCurrentAt(sternPt.x, sternPt.y, currents, elapsed) : centerFlow;
 
-      const relVx = flow.vx - barge.vx;
-      const relVy = flow.vy - barge.vy;
-      const fx = relVx * this.currentCoupling * (barge.mass ?? 1);
-      const fy = relVy * this.currentCoupling * (barge.mass ?? 1);
+      const avgVx = (centerFlow.vx * 2 + bowFlow.vx + sternFlow.vx) * 0.25;
+      const avgVy = (centerFlow.vy * 2 + bowFlow.vy + sternFlow.vy) * 0.25;
+      const maxStr = Math.max(centerFlow.strength, bowFlow.strength, sternFlow.strength);
+
+      if (maxStr <= 0.001 && Math.hypot(avgVx, avgVy) < 0.05) continue;
+
+      const relVx = avgVx - barge.vx;
+      const relVy = avgVy - barge.vy;
+      const mass = barge.mass ?? 1;
+      const fx = relVx * this.currentCoupling * mass;
+      const fy = relVy * this.currentCoupling * mass;
 
       if (typeof barge.applyForce === 'function') {
         barge.applyForce(fx, fy, null, 'current');
+
+        // Differential shear torque between bow and stern currents
+        if (bowPt && sternPt) {
+          const shearFx = (bowFlow.vx - sternFlow.vx) * 0.28 * mass;
+          const shearFy = (bowFlow.vy - sternFlow.vy) * 0.28 * mass;
+          if (Math.hypot(shearFx, shearFy) > 0.01) {
+            barge.applyForce(shearFx, shearFy, bowPt, 'current');
+          }
+        }
       }
     }
   }

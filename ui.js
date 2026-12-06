@@ -121,6 +121,7 @@ export class GameUI {
 
     // HUD elements
     this.levelEl = document.getElementById('hud-level');
+    this.currentEl = document.getElementById('hud-current');
     this.statusEl = document.getElementById('hud-status');
     this.hintEl = document.getElementById('hud-hint');
     this.overlayEl = document.getElementById('ui-overlay');
@@ -206,10 +207,11 @@ export class GameUI {
 
   /**
    * Update top HUD status labels.
-   * @param {{ level?: string, status?: string, hint?: string }} info
+   * @param {{ level?: string, current?: string, status?: string, hint?: string }} info
    */
-  setStatus({ level, status, hint }) {
+  setStatus({ level, current, status, hint }) {
     if (level && this.levelEl) this.levelEl.textContent = level;
+    if (current && this.currentEl) this.currentEl.textContent = current;
     if (status && this.statusEl) this.statusEl.textContent = status;
     if (hint && this.hintEl) this.hintEl.textContent = hint;
   }

@@ -1,3 +1,5 @@
+import { evaluateCurrentState } from './physics.js';
+
 /**
  * Visual environment & atmospheric effects module for G1167: Fresnel Capstan.
  * Renders the animated coastal ocean, currents, rocks, harbor & docks,
@@ -148,6 +150,7 @@ export class EffectsLayer {
       beamIntensity: 'high'
     };
     this._rockCache = new Map();
+    this._currentOffsets = new Map();
     this._mistParticles = this._createMistParticles(34);
   }
 
@@ -160,10 +163,11 @@ export class EffectsLayer {
   }
 
   /**
-   * Advance animation timers and atmospheric mist drift.
+   * Advance animation timers, current flow offsets, and atmospheric mist drift.
    * @param {number} dt
+   * @param {Array<object>} [currents]
    */
-  update(dt) {
+  update(dt, currents = []) {
     this.elapsed += dt;
     for (const p of this._mistParticles) {
       p.x += p.vx * dt;
@@ -171,6 +175,12 @@ export class EffectsLayer {
       if (p.x > 1280) p.x = -80;
       if (p.y > 780) p.y = -60;
       if (p.y < -60) p.y = 780;
+    }
+
+    for (const current of currents) {
+      const state = evaluateCurrentState(current, this.elapsed);
+      const prev = this._currentOffsets.get(current.id) ?? 0;
+      this._currentOffsets.set(current.id, prev + state.signedSpeed * dt);
     }
   }
 
@@ -259,7 +269,8 @@ export class EffectsLayer {
   }
 
   /**
-   * Render animated directional ocean current channels.
+   * Render animated directional ocean current channels with pattern-reactive strength,
+   * directional arrows, water foam movement, and tidal reversal cues.
    * @param {CanvasRenderingContext2D} ctx
    * @param {Array<object>} currents
    */
@@ -269,53 +280,136 @@ export class EffectsLayer {
       const pts = current.points;
       if (!pts || pts.length < 2) continue;
 
+      const state = evaluateCurrentState(current, this.elapsed);
+      const flowDist = this._currentOffsets.get(current.id) ?? this.elapsed * (current.speed ?? 45);
+      const intensity = Math.max(0.2, state.intensity);
+
+      const ribbonColor = state.reversing
+        ? `rgba(246, 201, 93, ${(0.08 + 0.04 * intensity).toFixed(3)})`
+        : state.pattern === 'surge'
+          ? `rgba(94, 234, 212, ${(0.07 + 0.05 * intensity).toFixed(3)})`
+          : `rgba(56, 189, 248, ${(0.07 + 0.04 * intensity).toFixed(3)})`;
+
+      const arrowColorBase = state.reversing
+        ? '253, 224, 71'
+        : state.pattern === 'surge'
+          ? '153, 246, 228'
+          : '186, 230, 253';
+
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      // Soft translucent current channel ribbon
+      // 1. Soft translucent current channel ribbon
       this._traceSmoothSpline(ctx, pts);
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.09)';
-      ctx.lineWidth = current.width;
+      ctx.strokeStyle = ribbonColor;
+      ctx.lineWidth = current.width * (0.95 + 0.08 * intensity);
       ctx.stroke();
 
-      // Inner brighter streamline ribbon
+      // 2. Inner brighter streamline core
       this._traceSmoothSpline(ctx, pts);
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.16)';
+      ctx.strokeStyle = `rgba(${arrowColorBase}, ${(0.08 + 0.09 * intensity).toFixed(3)})`;
       ctx.lineWidth = current.width * 0.34;
       ctx.stroke();
 
-      // Animated flowing dashed streamlines
-      for (const offset of [-current.width * 0.22, 0, current.width * 0.22]) {
+      // 3. Animated flowing dashed streamlines synced with instantaneous flow velocity
+      for (const offset of [-current.width * 0.24, 0, current.width * 0.24]) {
         ctx.save();
         ctx.translate(0, offset);
         this._traceSmoothSpline(ctx, pts);
-        ctx.setLineDash([18, 26]);
-        ctx.lineDashOffset = -(this.elapsed * current.speed) + offset;
-        ctx.strokeStyle = offset === 0 ? 'rgba(186, 230, 253, 0.32)' : 'rgba(125, 211, 252, 0.18)';
-        ctx.lineWidth = offset === 0 ? 2 : 1.2;
+        ctx.setLineDash([18, 24]);
+        ctx.lineDashOffset = -flowDist + offset;
+        ctx.strokeStyle =
+          offset === 0
+            ? `rgba(${arrowColorBase}, ${(0.2 + 0.18 * intensity).toFixed(3)})`
+            : `rgba(${arrowColorBase}, ${(0.1 + 0.1 * intensity).toFixed(3)})`;
+        ctx.lineWidth = offset === 0 ? 2.1 : 1.25;
         ctx.stroke();
         ctx.restore();
       }
       ctx.setLineDash([]);
 
-      // Moving flow chevrons along the spline
-      const chevronCount = 4;
-      for (let i = 0; i < chevronCount; i++) {
-        const t = ((i / chevronCount) + (this.elapsed * current.speed) / 900) % 1;
+      // 4. Water movement foam streaks drifting through the current lane
+      for (let f = 0; f < 8; f++) {
+        const rawT = (f / 8 + flowDist / 560) % 1;
+        const t = rawT < 0 ? rawT + 1 : rawT;
         const sample = this._samplePolyline(pts, t);
+        const lateral = Math.sin(f * 2.3 + this.elapsed * 1.4) * (current.width * 0.28);
+        const nx = -Math.sin(sample.angle);
+        const ny = Math.cos(sample.angle);
+        const fx = sample.x + nx * lateral;
+        const fy = sample.y + ny * lateral;
         const fade = Math.sin(t * Math.PI);
 
         ctx.save();
+        ctx.translate(fx, fy);
+        ctx.rotate(sample.angle + (state.directionSign < 0 ? Math.PI : 0));
+        ctx.strokeStyle = `rgba(224, 247, 255, ${(0.28 * fade * intensity).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-8, 0);
+        ctx.lineTo(6, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 5. Crisp animated current arrows clearly indicating flow direction & strength
+      const arrowCount = 5;
+      for (let i = 0; i < arrowCount; i++) {
+        const rawT = (i / arrowCount + flowDist / 680) % 1;
+        const t = rawT < 0 ? rawT + 1 : rawT;
+        const sample = this._samplePolyline(pts, t);
+        const fade = Math.sin(t * Math.PI);
+        const arrowAngle = sample.angle + (state.directionSign < 0 ? Math.PI : 0);
+        const scale = 0.85 + 0.25 * intensity;
+
+        ctx.save();
         ctx.translate(sample.x, sample.y);
-        ctx.rotate(sample.angle);
-        ctx.strokeStyle = `rgba(186, 230, 253, ${(0.55 * fade).toFixed(3)})`;
+        ctx.rotate(arrowAngle);
+        ctx.scale(scale, scale);
+
+        ctx.strokeStyle = `rgba(${arrowColorBase}, ${(0.72 * fade).toFixed(3)})`;
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(-7, -6);
-        ctx.lineTo(2, 0);
-        ctx.lineTo(-7, 6);
+        // Shaft + arrowhead
+        ctx.moveTo(-11, 0);
+        ctx.lineTo(5, 0);
+        ctx.moveTo(-1, -5.5);
+        ctx.lineTo(6, 0);
+        ctx.lineTo(-1, 5.5);
         ctx.stroke();
+        ctx.restore();
+      }
+
+      // 6. Readable current pattern & strength indicator label on channel midpoint
+      if (current.label) {
+        const mid = this._samplePolyline(pts, 0.5);
+        const nx = -Math.sin(mid.angle);
+        const ny = Math.cos(mid.angle);
+        const labelX = mid.x + nx * (current.width * 0.42);
+        const labelY = mid.y + ny * (current.width * 0.42);
+        const dirGlyph = state.directionSign >= 0 ? '\u2192' : '\u2190';
+        const text = state.reversing
+          ? `${current.label} \u2022 REVERSING`
+          : `${current.label} ${dirGlyph}`;
+
+        ctx.save();
+        ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const metrics = ctx.measureText(text);
+        const boxW = metrics.width + 12;
+
+        ctx.fillStyle = 'rgba(6, 17, 27, 0.72)';
+        ctx.strokeStyle = `rgba(${arrowColorBase}, 0.35)`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(labelX - boxW * 0.5, labelY - 9, boxW, 18, 9);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(${arrowColorBase}, 0.88)`;
+        ctx.fillText(text, labelX, labelY);
         ctx.restore();
       }
 
