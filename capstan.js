@@ -104,12 +104,15 @@ export class Capstan extends GameObject {
    * Check whether a world point falls on the outer ratchet rotation handle ring.
    * @param {number} px
    * @param {number} py
+   * @param {boolean} [isTouch=false]
    * @returns {boolean}
    */
-  isPointOnRotationRing(px, py) {
+  isPointOnRotationRing(px, py, isTouch = false) {
     const d = Math.hypot(px - this.x, py - this.y);
     const ringR = this.getRotationRingRadius();
-    return d >= ringR - 18 && d <= ringR + 22;
+    const innerPad = isTouch ? 18 : 18;
+    const outerPad = isTouch ? 30 : 22;
+    return d >= ringR - innerPad && d <= ringR + outerPad;
   }
 
   /**

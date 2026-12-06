@@ -1,0 +1,11 @@
+{
+  "name": "fresnel-capstan-g1167",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "G1167: Fresnel Capstan — 2D maritime physics and beacon-winch strategy puzzle game.",
+  "scripts": {
+    "dev": "npx serve -l 3000 .",
+    "start": "npx serve -l 3000 ."
+  }
+}

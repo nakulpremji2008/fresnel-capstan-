@@ -925,17 +925,24 @@ export class Game {
 
     if (justPressed) {
       if (this.selectedCapstan) {
-        const lugSlot = this.selectedCapstan.findAttachmentSlotAt(worldX, worldY, lugHitRadius);
-        if (lugSlot !== null) {
-          this.selectedCapstan.activeSlot = lugSlot;
-          this.selectedCapstan.showNotice(`LUG #${lugSlot + 1}`);
-          this._assignCapstanChainSlot(this.selectedCapstan, lugSlot);
-          this.sound.playClick();
-          this._syncCapstanDock();
-          return;
+        const distFromSelected = Math.hypot(
+          worldX - this.selectedCapstan.x,
+          worldY - this.selectedCapstan.y
+        );
+        // Reserve inner drum core for center-drag repositioning; perimeter lugs switch attachment slot
+        if (distFromSelected >= this.selectedCapstan.radius * 0.9) {
+          const lugSlot = this.selectedCapstan.findAttachmentSlotAt(worldX, worldY, lugHitRadius);
+          if (lugSlot !== null) {
+            this.selectedCapstan.activeSlot = lugSlot;
+            this.selectedCapstan.showNotice(`LUG #${lugSlot + 1}`);
+            this._assignCapstanChainSlot(this.selectedCapstan, lugSlot);
+            this.sound.playClick();
+            this._syncCapstanDock();
+            return;
+          }
         }
 
-        if (this.selectedCapstan.isPointOnRotationRing(worldX, worldY)) {
+        if (this.selectedCapstan.isPointOnRotationRing(worldX, worldY, isTouch)) {
           this.dragState.capstan = this.selectedCapstan;
           this.dragState.mode = 'rotate';
           this.dragState.lastAngle = Math.atan2(
