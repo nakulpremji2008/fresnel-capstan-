@@ -315,10 +315,14 @@
               </article>
 
               <article class="briefing-item">
-                <h3>4. Controls &amp; Navigation</h3>
+                <h3>4. Desktop &amp; Mobile Controls</h3>
                 <p>
-                  Click or tap on desktop and mobile to interact with harbor systems. Press
-                  <kbd>Esc</kbd> or select <strong>Menu</strong> in the top bar anytime.
+                  <strong>Desktop:</strong> Click to select nodes, drag to reposition or
+                  turn ring, <kbd>&larr;</kbd>/<kbd>&rarr;</kbd> rotate, <kbd>Space</kbd>
+                  engage/release ratchet, <kbd>W</kbd>/<kbd>S</kbd> adjust pulling force,
+                  <kbd>P</kbd> pause, <kbd>R</kbd> restart.<br />
+                  <strong>Mobile:</strong> Tap nodes to select, drag to move/rotate, and
+                  use the on-screen rotation, ratchet, force, pause, and restart buttons.
                 </p>
               </article>
             </div>
@@ -429,17 +433,27 @@
             <span id="capstan-node-name" class="dock-badge dock-badge--node">NODE A1</span>
             <span id="capstan-node-mode" class="dock-badge">Two-Node</span>
             <span id="capstan-tension" class="dock-badge dock-badge--tension">Tension: 0%</span>
+            <span id="capstan-force" class="dock-badge">Force: 100%</span>
             <span id="capstan-chain-state" class="dock-badge">SLACK</span>
           </div>
           <div class="capstan-dock-controls">
-            <button id="btn-capstan-ccw" class="dock-btn" type="button" title="Rotate Counter-Clockwise (Q)">
+            <button id="btn-capstan-ccw" class="dock-btn" type="button" title="Rotate Counter-Clockwise (Left Arrow)">
               &#8634; CCW
             </button>
-            <button id="btn-capstan-cw" class="dock-btn" type="button" title="Rotate Clockwise (E)">
+            <button id="btn-capstan-cw" class="dock-btn" type="button" title="Rotate Clockwise (Right Arrow)">
               &#8635; CW
             </button>
+            <button id="btn-capstan-ratchet-engage" class="dock-btn dock-btn--gold is-active" type="button" title="Engage or Release Ratchet (Spacebar)">
+              Ratchet: ON
+            </button>
             <button id="btn-capstan-ratchet" class="dock-btn dock-btn--gold" type="button" title="Toggle Ratchet Pawl Direction (G)">
-              Ratchet: CW
+              Pawl: CW
+            </button>
+            <button id="btn-capstan-force-down" class="dock-btn" type="button" title="Decrease Pulling Force (S)">
+              - Force
+            </button>
+            <button id="btn-capstan-force-up" class="dock-btn" type="button" title="Increase Pulling Force (W)">
+              + Force
             </button>
             <button id="btn-capstan-chain" class="dock-btn dock-btn--teal" type="button" title="Toggle Chain Direction (F)">
               Chain: Haul

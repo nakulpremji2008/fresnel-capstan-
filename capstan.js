@@ -24,6 +24,8 @@ export class Capstan extends GameObject {
     nodeMode = 'two-node',
     attachmentCount = null,
     ratchetDirection = 1,
+    ratchetEngaged = true,
+    pullPower = 1.0,
     chainMode = 'haul',
     spoolRadius = 18,
     repositionable = true
@@ -49,8 +51,10 @@ export class Capstan extends GameObject {
     this.attachmentCount =
       attachmentCount ?? (this.nodeMode === 'multi-node' ? 4 : 2);
 
-    // Ratchet & chain controls
+    // Ratchet, pulling power & chain controls
     this.ratchetDirection = ratchetDirection >= 0 ? 1 : -1; // 1 = CW valid, -1 = CCW valid
+    this.ratchetEngaged = Boolean(ratchetEngaged);
+    this.pullPower = Math.max(0.25, Math.min(2.0, pullPower));
     this.chainMode = chainMode === 'payout' ? 'payout' : 'haul';
     this.spoolRadius = spoolRadius;
     this.repositionable = repositionable;
@@ -143,12 +147,37 @@ export class Capstan extends GameObject {
   }
 
   /**
+   * Engage or release the mechanical ratchet pawl (Spacebar / Ratchet button).
+   * @returns {boolean} New engaged state
+   */
+  toggleRatchetEngaged() {
+    this.ratchetEngaged = !this.ratchetEngaged;
+    this.pawlLift = this.ratchetEngaged ? 0 : 1;
+    this.showNotice(this.ratchetEngaged ? 'RATCHET ENGAGED' : 'RATCHET RELEASED');
+    return this.ratchetEngaged;
+  }
+
+  /**
+   * Adjust winch pulling force multiplier (W / S keys or +/- Force buttons).
+   * @param {number} delta
+   * @returns {number}
+   */
+  adjustPullPower(delta) {
+    this.pullPower = Math.max(
+      0.25,
+      Math.min(2.0, Math.round((this.pullPower + delta) * 100) / 100)
+    );
+    this.showNotice(`FORCE: ${Math.round(this.pullPower * 100)}%`);
+    return this.pullPower;
+  }
+
+  /**
    * Toggle valid ratchet rotation direction (+1 CW <-> -1 CCW).
    * @returns {number}
    */
   toggleRatchetDirection() {
     this.ratchetDirection *= -1;
-    this.showNotice(this.ratchetDirection > 0 ? 'RATCHET: CW' : 'RATCHET: CCW');
+    this.showNotice(this.ratchetDirection > 0 ? 'PAWL: CW' : 'PAWL: CCW');
     return this.ratchetDirection;
   }
 
@@ -173,7 +202,7 @@ export class Capstan extends GameObject {
   }
 
   /**
-   * Attempt to rotate the capstan by deltaAngle, enforced by the ratchet pawl.
+   * Attempt to rotate the capstan by deltaAngle, enforced by the ratchet pawl when engaged.
    * Valid rotation advances the drum, emits ratchet ticks, and returns chain delta length.
    * Blocked reverse rotation triggers pawl-lock recoil & visual feedback.
    *
@@ -186,8 +215,8 @@ export class Capstan extends GameObject {
     }
 
     const dir = Math.sign(deltaAngle);
-    if (dir !== this.ratchetDirection) {
-      // Blocked by ratchet pawl! Trigger subtle spring backlash & flash.
+    if (this.ratchetEngaged && dir !== this.ratchetDirection) {
+      // Blocked by engaged ratchet pawl! Trigger subtle spring backlash & flash.
       this.pawlBlockedFlash = 0.45;
       this.backlashOffset = dir * 0.065;
       this.showNotice('PAWL LOCKED');
@@ -200,14 +229,17 @@ export class Capstan extends GameObject {
     let ticked = false;
     if (this.ratchetAccumulator >= this.toothStep) {
       this.ratchetAccumulator %= this.toothStep;
-      this.pawlLift = 1;
-      ticked = true;
+      if (this.ratchetEngaged) {
+        this.pawlLift = 1;
+        ticked = true;
+      }
     }
 
-    // Chain movement driven by valid ratchet rotation & chain direction control:
-    // 'haul' shortens restLength (negative delta), 'payout' lengthens restLength (positive delta).
+    // Chain movement driven by rotation & chain direction control:
+    // When ratchet is released, reverse rotation pays out / winds oppositely.
     const chainSign = this.chainMode === 'haul' ? -1 : 1;
-    const chainDelta = Math.abs(deltaAngle) * this.spoolRadius * chainSign;
+    const effectiveDir = dir === this.ratchetDirection ? 1 : -1;
+    const chainDelta = Math.abs(deltaAngle) * this.spoolRadius * chainSign * effectiveDir;
 
     return {
       accepted: true,
@@ -556,16 +588,21 @@ export class Capstan extends GameObject {
     const mx = Math.cos(mountAngle) * r * 1.32;
     const my = Math.sin(mountAngle) * r * 1.32;
     const blocked = this.pawlBlockedFlash > 0;
-    const liftAngle = this.pawlLift * 0.34 * this.ratchetDirection;
+    const releaseSwing = this.ratchetEngaged ? this.pawlLift * 0.34 : 0.72;
+    const liftAngle = releaseSwing * this.ratchetDirection;
 
     ctx.save();
     ctx.translate(mx, my);
     ctx.rotate(mountAngle + Math.PI * 0.75 * this.ratchetDirection + liftAngle);
 
-    // Pawl arm engaging ratchet gear teeth
+    // Pawl arm engaging or released from ratchet gear teeth
     ctx.beginPath();
     ctx.roundRect(-2, -3, r * 0.38, 6, 2);
-    ctx.fillStyle = blocked ? '#fb7185' : '#f6c95d';
+    ctx.fillStyle = !this.ratchetEngaged
+      ? '#94a3b8'
+      : blocked
+        ? '#fb7185'
+        : '#f6c95d';
     ctx.fill();
     ctx.lineWidth = 1.2;
     ctx.strokeStyle = '#1e293b';

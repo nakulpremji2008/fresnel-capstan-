@@ -139,10 +139,14 @@ export class GameUI {
     this.capstanNameEl = document.getElementById('capstan-node-name');
     this.capstanModeEl = document.getElementById('capstan-node-mode');
     this.capstanTensionEl = document.getElementById('capstan-tension');
+    this.capstanForceEl = document.getElementById('capstan-force');
     this.capstanChainStateEl = document.getElementById('capstan-chain-state');
     this.capstanCcwBtn = document.getElementById('btn-capstan-ccw');
     this.capstanCwBtn = document.getElementById('btn-capstan-cw');
+    this.capstanRatchetEngageBtn = document.getElementById('btn-capstan-ratchet-engage');
     this.capstanRatchetBtn = document.getElementById('btn-capstan-ratchet');
+    this.capstanForceDownBtn = document.getElementById('btn-capstan-force-down');
+    this.capstanForceUpBtn = document.getElementById('btn-capstan-force-up');
     this.capstanChainBtn = document.getElementById('btn-capstan-chain');
     this.capstanLugBtn = document.getElementById('btn-capstan-lug');
     this.capstanConnectBtn = document.getElementById('btn-capstan-connect');
@@ -377,6 +381,10 @@ export class GameUI {
       const pct = Math.round(capstan.currentTension * 100);
       this.capstanTensionEl.textContent = `Tension: ${pct}%`;
     }
+    if (this.capstanForceEl) {
+      const forcePct = Math.round((capstan.pullPower ?? 1) * 100);
+      this.capstanForceEl.textContent = `Force: ${forcePct}%`;
+    }
     if (this.capstanChainStateEl) {
       this.capstanChainStateEl.classList.remove('dock-badge--taut', 'dock-badge--high');
       if (chainState === 'high-tension') {
@@ -389,9 +397,15 @@ export class GameUI {
         this.capstanChainStateEl.textContent = 'SLACK';
       }
     }
+    if (this.capstanRatchetEngageBtn) {
+      const engaged = capstan.ratchetEngaged !== false;
+      this.capstanRatchetEngageBtn.classList.toggle('is-active', engaged);
+      this.capstanRatchetEngageBtn.setAttribute('aria-pressed', String(engaged));
+      this.capstanRatchetEngageBtn.textContent = engaged ? 'Ratchet: ON' : 'Ratchet: FREE';
+    }
     if (this.capstanRatchetBtn) {
       this.capstanRatchetBtn.textContent =
-        capstan.ratchetDirection > 0 ? 'Ratchet: CW' : 'Ratchet: CCW';
+        capstan.ratchetDirection > 0 ? 'Pawl: CW' : 'Pawl: CCW';
     }
     if (this.capstanChainBtn) {
       this.capstanChainBtn.textContent =
@@ -433,16 +447,26 @@ export class GameUI {
 
     // Sound toggles
     this.menuSoundBtn?.addEventListener('click', () => this.toggleSound());
-    this.hudSoundBtn?.addEventListener('click', () => this.toggleSound());
+    this.hudSoundBtn?.addEventListener('click', () => {
+      this.toggleSound();
+      this.hudSoundBtn.blur?.();
+    });
     this.settingSoundBtn?.addEventListener('click', () => this.toggleSound());
 
     // HUD gameplay controls
-    this.hudCompleteBtn?.addEventListener('click', () => this.completeCurrentLevel());
+    this.hudCompleteBtn?.addEventListener('click', () => {
+      this.completeCurrentLevel();
+      this.hudCompleteBtn.blur?.();
+    });
     this.hudPauseBtn?.addEventListener('click', () => {
       if (this.activeScreen === 'paused') this.onResume?.();
       else this.onPause?.();
+      this.hudPauseBtn.blur?.();
     });
-    this.hudRestartBtn?.addEventListener('click', () => this.onRestart?.());
+    this.hudRestartBtn?.addEventListener('click', () => {
+      this.onRestart?.();
+      this.hudRestartBtn.blur?.();
+    });
     this.hudMenuBtn?.addEventListener('click', () => this._navigateTo('menu'));
     this.hudLevelsBtn?.addEventListener('click', () => this._navigateTo('levels'));
 
@@ -507,15 +531,69 @@ export class GameUI {
       this._commitSettingChange();
     });
 
-    // Capstan Control Dock actions
-    this.capstanCcwBtn?.addEventListener('click', () => this.onCapstanAction?.('rotate-ccw'));
-    this.capstanCwBtn?.addEventListener('click', () => this.onCapstanAction?.('rotate-cw'));
-    this.capstanRatchetBtn?.addEventListener('click', () => this.onCapstanAction?.('toggle-ratchet'));
-    this.capstanChainBtn?.addEventListener('click', () => this.onCapstanAction?.('toggle-chain'));
-    this.capstanLugBtn?.addEventListener('click', () => this.onCapstanAction?.('cycle-lug'));
-    this.capstanConnectBtn?.addEventListener('click', () => this.onCapstanAction?.('toggle-connect'));
-    this.capstanDetachBtn?.addEventListener('click', () => this.onCapstanAction?.('detach-chain'));
-    this.capstanNextBtn?.addEventListener('click', () => this.onCapstanAction?.('next-node'));
+    // Capstan Control Dock actions (supports press-and-hold on mobile & desktop, plus blur to keep Spacebar clean)
+    this._bindHoldButton(this.capstanCcwBtn, 'rotate-ccw', 110);
+    this._bindHoldButton(this.capstanCwBtn, 'rotate-cw', 110);
+    this._bindHoldButton(this.capstanForceDownBtn, 'force-down', 130);
+    this._bindHoldButton(this.capstanForceUpBtn, 'force-up', 130);
+
+    const bindDockClick = (btn, action) => {
+      btn?.addEventListener('click', () => {
+        this.onCapstanAction?.(action);
+        btn.blur?.();
+      });
+    };
+    bindDockClick(this.capstanRatchetEngageBtn, 'toggle-ratchet-engage');
+    bindDockClick(this.capstanRatchetBtn, 'toggle-ratchet');
+    bindDockClick(this.capstanChainBtn, 'toggle-chain');
+    bindDockClick(this.capstanLugBtn, 'cycle-lug');
+    bindDockClick(this.capstanConnectBtn, 'toggle-connect');
+    bindDockClick(this.capstanDetachBtn, 'detach-chain');
+    bindDockClick(this.capstanNextBtn, 'next-node');
+  }
+
+  /**
+   * Bind a press-and-hold button for responsive mobile & mouse continuous control.
+   * @param {HTMLButtonElement | null} btn
+   * @param {string} action
+   * @param {number} intervalMs
+   */
+  _bindHoldButton(btn, action, intervalMs = 120) {
+    if (!btn) return;
+    let timerId = null;
+    let handledByPointer = false;
+
+    const stopHold = () => {
+      if (timerId !== null) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+      btn.blur?.();
+    };
+
+    btn.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      handledByPointer = true;
+      this.onCapstanAction?.(action);
+      stopHold();
+      timerId = setInterval(() => {
+        this.onCapstanAction?.(action);
+      }, intervalMs);
+    });
+
+    btn.addEventListener('pointerup', stopHold);
+    btn.addEventListener('pointercancel', stopHold);
+    btn.addEventListener('pointerleave', stopHold);
+
+    // Keyboard accessibility fallback (Enter/Space on focused button)
+    btn.addEventListener('click', () => {
+      if (handledByPointer) {
+        handledByPointer = false;
+        return;
+      }
+      this.onCapstanAction?.(action);
+      btn.blur?.();
+    });
   }
 
   _renderLevelCards() {

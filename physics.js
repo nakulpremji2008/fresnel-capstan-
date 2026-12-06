@@ -937,15 +937,21 @@ export class PhysicsWorld {
       const tension = chain.tension ?? 0;
       const force = chain.forceMagnitude ?? 0;
 
+      let capstanPowerSum = 0;
+      let capstanCount = 0;
       for (const ref of [chain.from, chain.to]) {
         if (ref?.type === 'capstan') {
           const cap = entityMap.get(ref.id);
           if (cap) {
+            const pwr = cap.pullPower ?? 1.0;
+            capstanPowerSum += pwr;
+            capstanCount++;
             cap.currentTension = Math.max(cap.currentTension, tension);
-            cap.pullingForce += force;
+            cap.pullingForce += force * pwr;
           }
         }
       }
+      const capstanPower = capstanCount > 0 ? capstanPowerSum / capstanCount : 1.0;
 
       if (force <= 0.01) continue;
 
@@ -960,8 +966,8 @@ export class PhysicsWorld {
         const ux = pullDx / pullLen;
         const uy = pullDy / pullLen;
 
-        // Scale pulling force so heavy barges accelerate smoothly and realistically
-        const pullForce = force * (barge.mass ?? 1) * 1.15;
+        // Scale pulling force by barge mass and capstan winch pulling power
+        const pullForce = force * (barge.mass ?? 1) * 1.15 * capstanPower;
         if (typeof barge.applyForce === 'function') {
           barge.applyForce(ux * pullForce, uy * pullForce, bargePt, 'chain');
         } else {

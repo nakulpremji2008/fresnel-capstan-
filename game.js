@@ -43,7 +43,8 @@ export class Game {
 
     this.sound = new SoundManager();
     this.controls = new Controls(canvas, {
-      onKeyAction: (key, event) => this._handleKeyAction(key, event)
+      onKeyAction: (key, event) => this._handleKeyAction(key, event),
+      isGameplayActive: () => this.state === GAME_STATES.PLAYING
     });
     this.physics = new PhysicsWorld();
     this.effects = new EffectsLayer();
@@ -376,8 +377,17 @@ export class Game {
       this._rotateCapstan(capstan, capstan.toothStep);
     } else if (action === 'rotate-ccw') {
       this._rotateCapstan(capstan, -capstan.toothStep);
+    } else if (action === 'toggle-ratchet-engage') {
+      capstan.toggleRatchetEngaged();
+      this.sound.playClick();
     } else if (action === 'toggle-ratchet') {
       capstan.toggleRatchetDirection();
+      this.sound.playClick();
+    } else if (action === 'force-up') {
+      capstan.adjustPullPower(0.15);
+      this.sound.playClick();
+    } else if (action === 'force-down') {
+      capstan.adjustPullPower(-0.15);
       this.sound.playClick();
     } else if (action === 'toggle-chain') {
       capstan.toggleChainMode();
@@ -682,7 +692,8 @@ export class Game {
   }
 
   _handleCapstanPointer() {
-    const { worldX, worldY, justPressed, down, justReleased } = this.controls.pointer;
+    const { worldX, worldY, justPressed, down, justReleased, isTouch } = this.controls.pointer;
+    const lugHitRadius = isTouch ? 24 : 16;
 
     if (justPressed && this.connectMode && this.selectedCapstan) {
       const targetRef = this._pickConnectionTarget(worldX, worldY);
@@ -706,7 +717,7 @@ export class Game {
 
     if (justPressed) {
       if (this.selectedCapstan) {
-        const lugSlot = this.selectedCapstan.findAttachmentSlotAt(worldX, worldY);
+        const lugSlot = this.selectedCapstan.findAttachmentSlotAt(worldX, worldY, lugHitRadius);
         if (lugSlot !== null) {
           this.selectedCapstan.activeSlot = lugSlot;
           this.selectedCapstan.showNotice(`LUG #${lugSlot + 1}`);
@@ -728,7 +739,10 @@ export class Game {
         }
       }
 
-      const hitCapstan = this.capstans.find((c) => c.containsPoint(worldX, worldY));
+      const hitCapstan = this.capstans.find((c) => {
+        if (c.containsPoint(worldX, worldY)) return true;
+        return isTouch && Math.hypot(worldX - c.x, worldY - c.y) <= c.radius * 1.75;
+      });
       if (hitCapstan) {
         this.selectCapstan(hitCapstan);
         this.sound.playClick();
@@ -870,6 +884,21 @@ export class Game {
       if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
         this.restart();
       }
+      return;
+    }
+
+    if (key === 'space' && this.state === GAME_STATES.PLAYING) {
+      this.handleCapstanAction('toggle-ratchet-engage');
+      return;
+    }
+
+    if (key === 'w' && this.state === GAME_STATES.PLAYING) {
+      this.handleCapstanAction('force-up');
+      return;
+    }
+
+    if (key === 's' && this.state === GAME_STATES.PLAYING) {
+      this.handleCapstanAction('force-down');
       return;
     }
 
