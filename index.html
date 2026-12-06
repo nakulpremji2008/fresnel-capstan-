@@ -13,19 +13,291 @@
         <span class="hud-code">G1167</span>
         <h1 class="hud-title">Fresnel Capstan</h1>
       </div>
+
       <div class="hud-meta">
-        <span id="hud-level" class="hud-pill">Sector: Init</span>
-        <span id="hud-status" class="hud-pill hud-pill--active">Canvas Ready</span>
+        <span id="hud-level" class="hud-pill">Sector: Breakwater Basin</span>
+        <span id="hud-status" class="hud-pill hud-pill--active">Main Menu</span>
+        <button
+          id="btn-hud-levels"
+          class="hud-btn is-hidden"
+          type="button"
+          title="Open Level Selection"
+        >
+          Sectors
+        </button>
+        <button
+          id="btn-hud-menu"
+          class="hud-btn is-hidden"
+          type="button"
+          title="Return to Main Menu"
+        >
+          Menu
+        </button>
+        <button
+          id="btn-hud-sound"
+          class="hud-btn hud-btn--sound"
+          type="button"
+          aria-pressed="true"
+          title="Toggle Sound"
+        >
+          Sound: ON
+        </button>
       </div>
     </header>
 
     <main class="stage-container">
       <canvas id="game-canvas" aria-label="G1167: Fresnel Capstan game canvas"></canvas>
-      <div id="ui-overlay" class="ui-overlay" aria-live="polite"></div>
+
+      <div id="ui-overlay" class="ui-overlay is-active" aria-live="polite">
+        <!-- Main Menu Screen -->
+        <section
+          id="screen-menu"
+          class="menu-screen is-visible"
+          aria-labelledby="menu-title"
+        >
+          <div class="menu-card">
+            <div class="menu-emblem" aria-hidden="true">
+              <span class="emblem-ring"></span>
+              <span class="emblem-core"></span>
+            </div>
+
+            <p class="menu-kicker">MARITIME SECTOR G1167</p>
+            <h2 id="menu-title" class="menu-title">FRESNEL CAPSTAN</h2>
+            <p class="menu-subtitle">
+              Steer heavy cargo barges through tidal currents with beacon-prism winches.
+            </p>
+
+            <nav class="menu-actions" aria-label="Main Menu">
+              <button
+                id="btn-play"
+                class="menu-btn menu-btn--primary"
+                type="button"
+                style="--stagger: 0"
+              >
+                <span class="btn-label">Play Game</span>
+                <span class="btn-tag">Select Sector</span>
+              </button>
+
+              <button
+                id="btn-levels"
+                class="menu-btn"
+                type="button"
+                style="--stagger: 1"
+              >
+                <span class="btn-label">Level Selection</span>
+                <span class="btn-tag">3 Sectors</span>
+              </button>
+
+              <button
+                id="btn-instructions"
+                class="menu-btn"
+                type="button"
+                style="--stagger: 2"
+              >
+                <span class="btn-label">Instructions</span>
+                <span class="btn-tag">Briefing</span>
+              </button>
+
+              <button
+                id="btn-settings"
+                class="menu-btn"
+                type="button"
+                style="--stagger: 3"
+              >
+                <span class="btn-label">Settings</span>
+                <span class="btn-tag">Optics &amp; Audio</span>
+              </button>
+            </nav>
+
+            <div class="menu-footer-row" style="--stagger: 4">
+              <button
+                id="btn-menu-sound"
+                class="sound-toggle"
+                type="button"
+                aria-pressed="true"
+              >
+                <span class="sound-dot" aria-hidden="true"></span>
+                <span class="sound-label">Sound: ON</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Level Selection Screen -->
+        <section
+          id="screen-levels"
+          class="menu-screen"
+          aria-labelledby="levels-title"
+          hidden
+        >
+          <div class="panel-card panel-card--wide">
+            <div class="panel-header">
+              <div>
+                <p class="panel-kicker">HARBOR CHARTS</p>
+                <h2 id="levels-title" class="panel-title">Level Selection</h2>
+              </div>
+              <button class="panel-back-btn" type="button" data-nav="menu">
+                &larr; Main Menu
+              </button>
+            </div>
+
+            <div id="level-grid" class="level-grid" role="list"></div>
+          </div>
+        </section>
+
+        <!-- Instructions Screen -->
+        <section
+          id="screen-instructions"
+          class="menu-screen"
+          aria-labelledby="instructions-title"
+          hidden
+        >
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <p class="panel-kicker">HARBOR BRIEFING</p>
+                <h2 id="instructions-title" class="panel-title">Instructions</h2>
+              </div>
+              <button class="panel-back-btn" type="button" data-nav="menu">
+                &larr; Main Menu
+              </button>
+            </div>
+
+            <div class="briefing-grid">
+              <article class="briefing-item">
+                <h3>1. Beacon-Prism Capstans</h3>
+                <p>
+                  Each sea caisson houses a rotating Fresnel prism and heavy winch drum.
+                  Use capstan tension to haul anchor chains and align optical beacons.
+                </p>
+              </article>
+
+              <article class="briefing-item">
+                <h3>2. Heavy Cargo Barges</h3>
+                <p>
+                  Guide armored barges cleanly through harbor channels into the illuminated
+                  docking berth without striking granite reefs.
+                </p>
+              </article>
+
+              <article class="briefing-item">
+                <h3>3. Ocean Currents &amp; Chains</h3>
+                <p>
+                  Animated turquoise flow ribbons show tidal current direction and drift
+                  force. Balance chain slack against cross-currents.
+                </p>
+              </article>
+
+              <article class="briefing-item">
+                <h3>4. Controls &amp; Navigation</h3>
+                <p>
+                  Click or tap on desktop and mobile to interact with harbor systems. Press
+                  <kbd>Esc</kbd> or select <strong>Menu</strong> in the top bar anytime.
+                </p>
+              </article>
+            </div>
+
+            <div class="panel-footer">
+              <button id="btn-instructions-play" class="menu-btn menu-btn--primary" type="button">
+                <span class="btn-label">Proceed to Level Selection</span>
+                <span class="btn-tag">&rarr;</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Settings Screen -->
+        <section
+          id="screen-settings"
+          class="menu-screen"
+          aria-labelledby="settings-title"
+          hidden
+        >
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <p class="panel-kicker">STATION CALIBRATION</p>
+                <h2 id="settings-title" class="panel-title">Settings</h2>
+              </div>
+              <button class="panel-back-btn" type="button" data-nav="menu">
+                &larr; Main Menu
+              </button>
+            </div>
+
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-info">
+                  <h3>Audio &amp; Signal Chimes</h3>
+                  <p>Enable Web Audio UI clicks and Fresnel harmonic chimes.</p>
+                </div>
+                <button
+                  id="btn-setting-sound"
+                  class="toggle-chip is-on"
+                  type="button"
+                  aria-pressed="true"
+                >
+                  ON
+                </button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <h3>Ocean Current Guides</h3>
+                  <p>Display directional flow ribbons and tidal chevrons on the water.</p>
+                </div>
+                <button
+                  id="btn-setting-currents"
+                  class="toggle-chip is-on"
+                  type="button"
+                  aria-pressed="true"
+                >
+                  VISIBLE
+                </button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <h3>Atmospheric Sea Mist</h3>
+                  <p>Render drifting coastal mist motes illuminated by the lighthouse beam.</p>
+                </div>
+                <button
+                  id="btn-setting-mist"
+                  class="toggle-chip is-on"
+                  type="button"
+                  aria-pressed="true"
+                >
+                  ON
+                </button>
+              </div>
+
+              <div class="setting-row setting-row--stack">
+                <div class="setting-info">
+                  <h3>Fresnel Beam Intensity</h3>
+                  <p>Adjust volumetric lighthouse and capstan prism glow strength.</p>
+                </div>
+                <div class="segmented-group" role="group" aria-label="Fresnel Beam Intensity">
+                  <button class="seg-btn" type="button" data-beam="low">Low</button>
+                  <button class="seg-btn" type="button" data-beam="medium">Medium</button>
+                  <button class="seg-btn is-selected" type="button" data-beam="high">High</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-footer panel-footer--split">
+              <button id="btn-settings-reset" class="panel-back-btn" type="button">
+                Reset Defaults
+              </button>
+              <button class="menu-btn menu-btn--primary panel-done-btn" type="button" data-nav="menu">
+                <span class="btn-label">Save &amp; Return</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
     </main>
 
     <footer class="hud-footer">
-      <span id="hud-hint">Project initialized — HTML5 Canvas loop active</span>
+      <span id="hud-hint">Select Play Game to chart a harbor sector</span>
     </footer>
   </div>
 

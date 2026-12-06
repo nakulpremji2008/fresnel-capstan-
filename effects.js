@@ -4,11 +4,113 @@
  * coastal lighthouse, anchor chains, and volumetric Fresnel lighting.
  */
 
+export class SoundManager {
+  constructor() {
+    this.enabled = true;
+    this.ctx = null;
+  }
+
+  /**
+   * Enable or disable synthesized UI & nautical audio.
+   * @param {boolean} enabled
+   */
+  setEnabled(enabled) {
+    this.enabled = Boolean(enabled);
+    if (!this.enabled && this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    } else if (this.enabled && this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  /**
+   * Play a soft brass-switch UI click.
+   */
+  playClick() {
+    if (!this.enabled) return;
+    this._tone({ freq: 520, endFreq: 380, duration: 0.06, gain: 0.045, type: 'triangle' });
+  }
+
+  /**
+   * Play a warm Fresnel prism harmonic chime when entering a screen or sector.
+   */
+  playSelect() {
+    if (!this.enabled) return;
+    this._tone({ freq: 440, endFreq: 660, duration: 0.14, gain: 0.055, type: 'sine' });
+    setTimeout(() => {
+      if (this.enabled) {
+        this._tone({ freq: 660, endFreq: 880, duration: 0.16, gain: 0.04, type: 'sine' });
+      }
+    }, 55);
+  }
+
+  /**
+   * Play confirmation chime when sound is toggled on.
+   * @param {boolean} enabled
+   */
+  playToggle(enabled) {
+    this.setEnabled(enabled);
+    if (enabled) {
+      this._tone({ freq: 587.33, endFreq: 783.99, duration: 0.12, gain: 0.05, type: 'sine' });
+    }
+  }
+
+  _ensureContext() {
+    if (this.ctx || typeof window === 'undefined') return this.ctx;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    try {
+      this.ctx = new AudioCtx();
+    } catch {
+      this.ctx = null;
+    }
+    return this.ctx;
+  }
+
+  _tone({ freq, endFreq, duration, gain, type }) {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const amp = ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+
+    amp.gain.setValueAtTime(0.0001, now);
+    amp.gain.linearRampToValueAtTime(gain, now + 0.012);
+    amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc.connect(amp);
+    amp.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+}
+
 export class EffectsLayer {
   constructor() {
     this.elapsed = 0;
+    this.settings = {
+      showCurrents: true,
+      showMist: true,
+      beamIntensity: 'high'
+    };
     this._rockCache = new Map();
     this._mistParticles = this._createMistParticles(34);
+  }
+
+  /**
+   * Apply visual preference settings.
+   * @param {Partial<{ showCurrents: boolean, showMist: boolean, beamIntensity: string }>} next
+   */
+  applySettings(next) {
+    Object.assign(this.settings, next);
   }
 
   /**
@@ -115,6 +217,7 @@ export class EffectsLayer {
    * @param {Array<object>} currents
    */
   renderCurrents(ctx, currents = []) {
+    if (!this.settings.showCurrents) return;
     for (const current of currents) {
       const pts = current.points;
       if (!pts || pts.length < 2) continue;
@@ -553,6 +656,13 @@ export class EffectsLayer {
 
     // 1. Primary Lighthouse Fresnel sweeping beam (double-ended maritime optic)
     const lh = level.lighthouse;
+    const beamScale =
+      this.settings.beamIntensity === 'low'
+        ? 0.45
+        : this.settings.beamIntensity === 'medium'
+          ? 0.72
+          : 1;
+
     this._renderBeamCone(
       ctx,
       lh.x,
@@ -560,8 +670,8 @@ export class EffectsLayer {
       lh.beamRange,
       lh.beamAngle,
       lh.beamSpread,
-      'rgba(253, 224, 71, 0.24)',
-      'rgba(246, 201, 93, 0.08)'
+      `rgba(253, 224, 71, ${(0.24 * beamScale).toFixed(3)})`,
+      `rgba(246, 201, 93, ${(0.08 * beamScale).toFixed(3)})`
     );
     this._renderBeamCone(
       ctx,
@@ -570,18 +680,20 @@ export class EffectsLayer {
       lh.beamRange * 0.52,
       lh.beamAngle + Math.PI,
       lh.beamSpread * 0.85,
-      'rgba(253, 224, 71, 0.10)',
-      'rgba(246, 201, 93, 0.03)'
+      `rgba(253, 224, 71, ${(0.10 * beamScale).toFixed(3)})`,
+      `rgba(246, 201, 93, ${(0.03 * beamScale).toFixed(3)})`
     );
 
     // 2. Beacon-Prism Capstan beams
     for (const c of capstans) {
+      const innerAlpha = (0.20 * beamScale).toFixed(3);
+      const midAlpha = (0.06 * beamScale).toFixed(3);
       const innerColor = c.prismColor === '#5eead4'
-        ? 'rgba(94, 234, 212, 0.20)'
-        : 'rgba(246, 201, 93, 0.20)';
+        ? `rgba(94, 234, 212, ${innerAlpha})`
+        : `rgba(246, 201, 93, ${innerAlpha})`;
       const midColor = c.prismColor === '#5eead4'
-        ? 'rgba(94, 234, 212, 0.06)'
-        : 'rgba(246, 201, 93, 0.06)';
+        ? `rgba(94, 234, 212, ${midAlpha})`
+        : `rgba(246, 201, 93, ${midAlpha})`;
       this._renderBeamCone(ctx, c.x, c.y, c.beamRange, c.angle, c.beamSpread, innerColor, midColor);
     }
 
@@ -606,20 +718,22 @@ export class EffectsLayer {
     }
 
     // 4. Drifting sea-mist motes (brighter when illuminated by lighthouse beam)
-    for (const p of this._mistParticles) {
-      const dx = p.x - lh.x;
-      const dy = p.y - lh.y;
-      const dist = Math.hypot(dx, dy);
-      const angleDiff = Math.abs(this._normalizeAngle(Math.atan2(dy, dx) - lh.beamAngle));
-      const inBeam = dist < lh.beamRange && angleDiff < lh.beamSpread * 1.15;
-      const alpha = inBeam ? p.alpha * 2.4 : p.alpha;
+    if (this.settings.showMist) {
+      for (const p of this._mistParticles) {
+        const dx = p.x - lh.x;
+        const dy = p.y - lh.y;
+        const dist = Math.hypot(dx, dy);
+        const angleDiff = Math.abs(this._normalizeAngle(Math.atan2(dy, dx) - lh.beamAngle));
+        const inBeam = dist < lh.beamRange && angleDiff < lh.beamSpread * 1.15;
+        const alpha = inBeam ? p.alpha * 2.4 : p.alpha;
 
-      ctx.fillStyle = inBeam
-        ? `rgba(254, 240, 138, ${Math.min(0.6, alpha).toFixed(3)})`
-        : `rgba(186, 230, 253, ${alpha.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.fillStyle = inBeam
+          ? `rgba(254, 240, 138, ${Math.min(0.6, alpha).toFixed(3)})`
+          : `rgba(186, 230, 253, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     ctx.restore();

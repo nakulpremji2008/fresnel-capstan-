@@ -1,16 +1,18 @@
 /**
  * Level registry and loader for G1167: Fresnel Capstan.
- * Defines the coastal lighthouse environment, harbor geometry, currents,
+ * Defines coastal lighthouse sectors, harbor geometry, currents,
  * rocks, capstans, barges, and anchor chains in logical world coordinates (1200x720).
  */
 
 export const LEVELS = [
   {
     id: 'sector-01',
+    number: '01',
     name: 'Breakwater Basin',
+    difficulty: 'Calm Tide',
+    description: 'Calm sheltered harbor behind the granite breakwater. Ideal for calibrating prism alignments.',
     worldSize: { width: 1200, height: 720 },
 
-    // Rocky headland & stone breakwater sheltering the harbor
     landmasses: {
       headland: [
         { x: -80, y: -80 },
@@ -46,7 +48,6 @@ export const LEVELS = [
       ]
     },
 
-    // Coastal lighthouse positioned on the rocky headland
     lighthouse: {
       x: 168,
       y: 175,
@@ -58,7 +59,6 @@ export const LEVELS = [
       beamSpread: 0.19
     },
 
-    // Wooden piers, quay apron, bollards, lanterns, and cargo berth zone
     harbor: {
       quayWall: { x: 1012, y: 215, width: 52, height: 340 },
       docks: [
@@ -81,7 +81,6 @@ export const LEVELS = [
       ]
     },
 
-    // Beacon-prism capstans mounted on sea caisson & breakwater head
     capstans: [
       {
         id: 'capstan-main',
@@ -107,7 +106,6 @@ export const LEVELS = [
       }
     ],
 
-    // Heavy cargo barges in the basin & approach channel
     barges: [
       {
         id: 'barge-alpha',
@@ -135,10 +133,7 @@ export const LEVELS = [
       }
     ],
 
-    // Seabed anchor buoys & chain links
-    buoys: [
-      { id: 'buoy-north', x: 782, y: 145, radius: 13 }
-    ],
+    buoys: [{ id: 'buoy-north', x: 782, y: 145, radius: 13 }],
 
     chains: [
       {
@@ -167,7 +162,6 @@ export const LEVELS = [
       }
     ],
 
-    // Animated ocean current channels
     currents: [
       {
         id: 'current-outer',
@@ -193,7 +187,6 @@ export const LEVELS = [
       }
     ],
 
-    // Coastal rock clusters and submerged shoals
     rocks: [
       { x: 430, y: 112, radius: 26, seed: 11 },
       { x: 472, y: 132, radius: 16, seed: 23 },
@@ -204,6 +197,402 @@ export const LEVELS = [
       { x: 805, y: 626, radius: 18, seed: 71 },
       { x: 892, y: 108, radius: 24, seed: 83 },
       { x: 285, y: 245, radius: 20, seed: 97 }
+    ]
+  },
+
+  {
+    id: 'sector-02',
+    number: '02',
+    name: 'Shoal Narrows',
+    difficulty: 'Cross Current',
+    description: 'Twin granite shoals funnel strong cross-currents across the inner mooring lane.',
+    worldSize: { width: 1200, height: 720 },
+
+    landmasses: {
+      headland: [
+        { x: -80, y: -80 },
+        { x: 315, y: -80 },
+        { x: 285, y: 92 },
+        { x: 242, y: 188 },
+        { x: 182, y: 256 },
+        { x: 92, y: 310 },
+        { x: -80, y: 330 }
+      ],
+      breakwater: [
+        { x: 208, y: 230 },
+        { x: 292, y: 270 },
+        { x: 356, y: 332 },
+        { x: 332, y: 368 },
+        { x: 252, y: 312 },
+        { x: 178, y: 265 }
+      ],
+      harborShore: [
+        { x: 1015, y: -80 },
+        { x: 1280, y: -80 },
+        { x: 1280, y: 800 },
+        { x: 990, y: 800 },
+        { x: 1020, y: 590 },
+        { x: 1045, y: 410 },
+        { x: 1026, y: 210 },
+        { x: 995, y: 95 }
+      ]
+    },
+
+    lighthouse: {
+      x: 152,
+      y: 154,
+      baseRadius: 42,
+      towerRadius: 25,
+      beamAngle: 0.85,
+      beamSpeed: 0.34,
+      beamRange: 880,
+      beamSpread: 0.18
+    },
+
+    harbor: {
+      quayWall: { x: 1012, y: 190, width: 52, height: 375 },
+      docks: [
+        { x: 842, y: 225, width: 180, height: 36, orientation: 'horizontal' },
+        { x: 838, y: 495, width: 186, height: 38, orientation: 'horizontal' }
+      ],
+      berthZone: { x: 832, y: 292, width: 172, height: 170, label: 'BERTH B-02' },
+      bollards: [
+        { x: 858, y: 243 },
+        { x: 948, y: 243 },
+        { x: 858, y: 514 },
+        { x: 948, y: 514 }
+      ],
+      lanterns: [
+        { x: 852, y: 230 },
+        { x: 992, y: 230 },
+        { x: 850, y: 528 },
+        { x: 992, y: 528 }
+      ]
+    },
+
+    capstans: [
+      {
+        id: 'capstan-north',
+        x: 472,
+        y: 235,
+        radius: 28,
+        angle: 0.25,
+        spinSpeed: 0.38,
+        beamSpread: 0.15,
+        beamRange: 320,
+        prismColor: '#5eead4'
+      },
+      {
+        id: 'capstan-south',
+        x: 528,
+        y: 515,
+        radius: 28,
+        angle: -0.65,
+        spinSpeed: -0.31,
+        beamSpread: 0.16,
+        beamRange: 330,
+        prismColor: '#f6c95d'
+      }
+    ],
+
+    barges: [
+      {
+        id: 'barge-gamma',
+        name: 'MV KESTREL',
+        x: 682,
+        y: 340,
+        angle: -0.26,
+        length: 122,
+        width: 50,
+        hullColor: '#254a63',
+        trimColor: '#38bdf8',
+        cargoStyle: 'containers'
+      },
+      {
+        id: 'barge-delta',
+        name: 'MV GRANITE',
+        x: 392,
+        y: 448,
+        angle: 0.18,
+        length: 114,
+        width: 48,
+        hullColor: '#2d4659',
+        trimColor: '#d97706',
+        cargoStyle: 'crates'
+      }
+    ],
+
+    buoys: [
+      { id: 'buoy-narrows-1', x: 645, y: 165, radius: 13 },
+      { id: 'buoy-narrows-2', x: 745, y: 565, radius: 13 }
+    ],
+
+    chains: [
+      {
+        from: { type: 'capstan', id: 'capstan-north' },
+        to: { type: 'bargeStern', id: 'barge-gamma' },
+        sag: 22,
+        tension: 0.78
+      },
+      {
+        from: { type: 'bargeBow', id: 'barge-gamma' },
+        to: { type: 'point', x: 858, y: 243 },
+        sag: 24,
+        tension: 0.62
+      },
+      {
+        from: { type: 'capstan', id: 'capstan-south' },
+        to: { type: 'bargeBow', id: 'barge-delta' },
+        sag: 16,
+        tension: 0.84
+      },
+      {
+        from: { type: 'capstan', id: 'capstan-south' },
+        to: { type: 'buoy', id: 'buoy-narrows-2' },
+        sag: 28,
+        tension: 0.48
+      }
+    ],
+
+    currents: [
+      {
+        id: 'current-narrows-top',
+        points: [
+          { x: 315, y: 110 },
+          { x: 525, y: 140 },
+          { x: 745, y: 220 },
+          { x: 925, y: 155 }
+        ],
+        width: 68,
+        speed: 58
+      },
+      {
+        id: 'current-narrows-low',
+        points: [
+          { x: 185, y: 585 },
+          { x: 440, y: 610 },
+          { x: 720, y: 455 },
+          { x: 910, y: 575 }
+        ],
+        width: 78,
+        speed: 62
+      }
+    ],
+
+    rocks: [
+      { x: 585, y: 255, radius: 27, seed: 101 },
+      { x: 622, y: 278, radius: 17, seed: 109 },
+      { x: 350, y: 565, radius: 30, seed: 127 },
+      { x: 785, y: 455, radius: 25, seed: 139 },
+      { x: 145, y: 465, radius: 32, seed: 151 },
+      { x: 865, y: 118, radius: 22, seed: 163 }
+    ]
+  },
+
+  {
+    id: 'sector-03',
+    number: '03',
+    name: 'Outer Prism Channel',
+    difficulty: 'Gale Surge',
+    description: 'Tri-capstan deepwater relay navigating jagged sea stacks under fast surge tides.',
+    worldSize: { width: 1200, height: 720 },
+
+    landmasses: {
+      headland: [
+        { x: -80, y: -80 },
+        { x: 295, y: -80 },
+        { x: 262, y: 110 },
+        { x: 225, y: 215 },
+        { x: 160, y: 275 },
+        { x: 68, y: 318 },
+        { x: -80, y: 345 }
+      ],
+      breakwater: [
+        { x: 180, y: 255 },
+        { x: 265, y: 365 },
+        { x: 318, y: 472 },
+        { x: 270, y: 492 },
+        { x: 215, y: 392 },
+        { x: 142, y: 290 }
+      ],
+      harborShore: [
+        { x: 1030, y: -80 },
+        { x: 1280, y: -80 },
+        { x: 1280, y: 800 },
+        { x: 1005, y: 800 },
+        { x: 1035, y: 560 },
+        { x: 1052, y: 360 },
+        { x: 1035, y: 175 },
+        { x: 1008, y: 80 }
+      ]
+    },
+
+    lighthouse: {
+      x: 156,
+      y: 165,
+      baseRadius: 44,
+      towerRadius: 26,
+      beamAngle: 0.1,
+      beamSpeed: 0.42,
+      beamRange: 940,
+      beamSpread: 0.17
+    },
+
+    harbor: {
+      quayWall: { x: 1018, y: 205, width: 52, height: 350 },
+      docks: [
+        { x: 852, y: 245, width: 176, height: 36, orientation: 'horizontal' },
+        { x: 842, y: 485, width: 186, height: 38, orientation: 'horizontal' }
+      ],
+      berthZone: { x: 840, y: 308, width: 168, height: 150, label: 'BERTH C-03' },
+      bollards: [
+        { x: 870, y: 263 },
+        { x: 960, y: 263 },
+        { x: 862, y: 504 },
+        { x: 960, y: 504 }
+      ],
+      lanterns: [
+        { x: 862, y: 250 },
+        { x: 996, y: 250 },
+        { x: 854, y: 518 },
+        { x: 996, y: 518 }
+      ]
+    },
+
+    capstans: [
+      {
+        id: 'capstan-west',
+        x: 310,
+        y: 465,
+        radius: 26,
+        angle: -0.35,
+        spinSpeed: 0.42,
+        beamSpread: 0.15,
+        beamRange: 300,
+        prismColor: '#f6c95d'
+      },
+      {
+        id: 'capstan-center',
+        x: 545,
+        y: 315,
+        radius: 30,
+        angle: 0.55,
+        spinSpeed: -0.36,
+        beamSpread: 0.16,
+        beamRange: 340,
+        prismColor: '#5eead4'
+      },
+      {
+        id: 'capstan-east',
+        x: 695,
+        y: 515,
+        radius: 27,
+        angle: -1.1,
+        spinSpeed: 0.29,
+        beamSpread: 0.15,
+        beamRange: 290,
+        prismColor: '#5eead4'
+      }
+    ],
+
+    barges: [
+      {
+        id: 'barge-titan',
+        name: 'MV VANGUARD',
+        x: 725,
+        y: 255,
+        angle: -0.1,
+        length: 124,
+        width: 52,
+        hullColor: '#23455c',
+        trimColor: '#d97706',
+        cargoStyle: 'containers'
+      },
+      {
+        id: 'barge-prism',
+        name: 'MV BEACON',
+        x: 475,
+        y: 525,
+        angle: 0.22,
+        length: 116,
+        width: 48,
+        hullColor: '#1f3d52',
+        trimColor: '#38bdf8',
+        cargoStyle: 'crates'
+      }
+    ],
+
+    buoys: [
+      { id: 'buoy-outer-1', x: 435, y: 155, radius: 13 },
+      { id: 'buoy-outer-2', x: 875, y: 605, radius: 13 }
+    ],
+
+    chains: [
+      {
+        from: { type: 'capstan', id: 'capstan-west' },
+        to: { type: 'bargeStern', id: 'barge-prism' },
+        sag: 20,
+        tension: 0.78
+      },
+      {
+        from: { type: 'bargeBow', id: 'barge-prism' },
+        to: { type: 'capstan', id: 'capstan-east' },
+        sag: 18,
+        tension: 0.85
+      },
+      {
+        from: { type: 'capstan', id: 'capstan-center' },
+        to: { type: 'bargeStern', id: 'barge-titan' },
+        sag: 22,
+        tension: 0.74
+      },
+      {
+        from: { type: 'capstan', id: 'capstan-center' },
+        to: { type: 'buoy', id: 'buoy-outer-1' },
+        sag: 26,
+        tension: 0.52
+      },
+      {
+        from: { type: 'capstan', id: 'capstan-east' },
+        to: { type: 'buoy', id: 'buoy-outer-2' },
+        sag: 24,
+        tension: 0.56
+      }
+    ],
+
+    currents: [
+      {
+        id: 'current-gale-1',
+        points: [
+          { x: 310, y: 130 },
+          { x: 520, y: 115 },
+          { x: 750, y: 155 },
+          { x: 960, y: 118 }
+        ],
+        width: 74,
+        speed: 68
+      },
+      {
+        id: 'current-gale-2',
+        points: [
+          { x: 155, y: 605 },
+          { x: 425, y: 638 },
+          { x: 700, y: 605 },
+          { x: 935, y: 625 }
+        ],
+        width: 82,
+        speed: 72
+      }
+    ],
+
+    rocks: [
+      { x: 385, y: 255, radius: 24, seed: 203 },
+      { x: 642, y: 385, radius: 28, seed: 211 },
+      { x: 682, y: 405, radius: 17, seed: 223 },
+      { x: 135, y: 465, radius: 33, seed: 239 },
+      { x: 255, y: 585, radius: 26, seed: 251 },
+      { x: 815, y: 128, radius: 24, seed: 263 },
+      { x: 555, y: 635, radius: 25, seed: 277 }
     ]
   }
 ];

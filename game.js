@@ -1,10 +1,10 @@
 import { PhysicsWorld } from './physics.js';
-import { getLevel } from './levels.js';
+import { LEVELS, getLevel } from './levels.js';
 import { Controls } from './controls.js';
 import { GameUI } from './ui.js';
 import { Capstan } from './capstan.js';
 import { Barge } from './barge.js';
-import { EffectsLayer } from './effects.js';
+import { EffectsLayer, SoundManager } from './effects.js';
 
 class Game {
   /**
@@ -14,10 +14,24 @@ class Game {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
 
-    this.ui = new GameUI();
+    this.sound = new SoundManager();
     this.controls = new Controls(canvas);
     this.physics = new PhysicsWorld();
     this.effects = new EffectsLayer();
+    this.ui = new GameUI({
+      sound: this.sound,
+      levels: LEVELS,
+      onSelectLevel: (index) => {
+        this.loadLevel(index);
+        this.ui.setStatus({
+          status: 'Dusk Tide',
+          hint: `Viewing ${this.level.name} — press Esc or Menu to return`
+        });
+      },
+      onSettingsChange: (settings) => {
+        this.effects.applySettings(settings);
+      }
+    });
 
     this.width = 0;
     this.height = 0;
@@ -35,6 +49,7 @@ class Game {
 
   init() {
     this.loadLevel(0);
+    this.ui.init();
     this.controls.attach();
     this.handleResize();
     window.addEventListener('resize', () => this.handleResize());
@@ -65,10 +80,12 @@ class Game {
     });
 
     this.ui.setStatus({
-      level: `Sector: ${this.level.name}`,
-      status: 'Dusk Tide',
-      hint: 'Coastal lighthouse & harbor environment active'
+      level: `Sector ${this.level.number ?? '01'}: ${this.level.name}`
     });
+
+    if (this.width > 0 && this.height > 0) {
+      this.handleResize();
+    }
   }
 
   handleResize() {
