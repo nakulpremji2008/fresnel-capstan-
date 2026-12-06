@@ -1,0 +1,140 @@
+:root {
+  --bg-deep: #07111a;
+  --bg-panel: #0d1d2b;
+  --border-subtle: rgba(124, 198, 226, 0.22);
+  --text-primary: #e6f2f8;
+  --text-muted: #88a9be;
+  --accent-beam: #f6c95d;
+  --accent-sea: #38bdf8;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--bg-deep);
+  color: var(--text-primary);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow: hidden;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  width: 100%;
+  height: 100dvh;
+  padding: 0.75rem;
+  gap: 0.75rem;
+}
+
+.hud-bar,
+.hud-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.hud-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.hud-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  color: var(--accent-beam);
+  padding: 0.15rem 0.45rem;
+  border: 1px solid rgba(246, 201, 93, 0.4);
+  border-radius: 4px;
+}
+
+.hud-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.hud-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.hud-pill {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(7, 17, 26, 0.65);
+}
+
+.hud-pill--active {
+  color: var(--accent-sea);
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+.stage-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 45%, #0c2235 0%, #050d14 100%);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.ui-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hud-footer {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .app-shell {
+    padding: 0.5rem;
+    gap: 0.5rem;
+  }
+
+  .hud-bar,
+  .hud-footer {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .hud-title {
+    font-size: 0.95rem;
+  }
+}

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G1167: Fresnel Capstan</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="hud-bar" aria-label="Game status bar">
+      <div class="hud-brand">
+        <span class="hud-code">G1167</span>
+        <h1 class="hud-title">Fresnel Capstan</h1>
+      </div>
+      <div class="hud-meta">
+        <span id="hud-level" class="hud-pill">Sector: Init</span>
+        <span id="hud-status" class="hud-pill hud-pill--active">Canvas Ready</span>
+      </div>
+    </header>
+
+    <main class="stage-container">
+      <canvas id="game-canvas" aria-label="G1167: Fresnel Capstan game canvas"></canvas>
+      <div id="ui-overlay" class="ui-overlay" aria-live="polite"></div>
+    </main>
+
+    <footer class="hud-footer">
+      <span id="hud-hint">Project initialized — HTML5 Canvas loop active</span>
+    </footer>
+  </div>
+
+  <script type="module" src="game.js"></script>
+</body>
+</html>
