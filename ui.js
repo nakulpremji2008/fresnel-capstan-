@@ -137,11 +137,14 @@ export class GameUI {
     this.capstanNameEl = document.getElementById('capstan-node-name');
     this.capstanModeEl = document.getElementById('capstan-node-mode');
     this.capstanTensionEl = document.getElementById('capstan-tension');
+    this.capstanChainStateEl = document.getElementById('capstan-chain-state');
     this.capstanCcwBtn = document.getElementById('btn-capstan-ccw');
     this.capstanCwBtn = document.getElementById('btn-capstan-cw');
     this.capstanRatchetBtn = document.getElementById('btn-capstan-ratchet');
     this.capstanChainBtn = document.getElementById('btn-capstan-chain');
     this.capstanLugBtn = document.getElementById('btn-capstan-lug');
+    this.capstanConnectBtn = document.getElementById('btn-capstan-connect');
+    this.capstanDetachBtn = document.getElementById('btn-capstan-detach');
     this.capstanNextBtn = document.getElementById('btn-capstan-next');
 
     // Screen elements
@@ -346,8 +349,9 @@ export class GameUI {
   /**
    * Update the Capstan Control Dock telemetry and button labels.
    * @param {import('./capstan.js').Capstan | null} capstan
+   * @param {{ chainState?: string, connecting?: boolean }} [extra]
    */
-  updateCapstanDock(capstan) {
+  updateCapstanDock(capstan, { chainState = 'slack', connecting = false } = {}) {
     if (!this.capstanDockEl) return;
     if (!capstan) {
       this.capstanDockEl.classList.add('is-hidden');
@@ -369,6 +373,18 @@ export class GameUI {
       const pct = Math.round(capstan.currentTension * 100);
       this.capstanTensionEl.textContent = `Tension: ${pct}%`;
     }
+    if (this.capstanChainStateEl) {
+      this.capstanChainStateEl.classList.remove('dock-badge--taut', 'dock-badge--high');
+      if (chainState === 'high-tension') {
+        this.capstanChainStateEl.textContent = 'HIGH TENSION';
+        this.capstanChainStateEl.classList.add('dock-badge--high');
+      } else if (chainState === 'taut') {
+        this.capstanChainStateEl.textContent = 'TAUT';
+        this.capstanChainStateEl.classList.add('dock-badge--taut');
+      } else {
+        this.capstanChainStateEl.textContent = 'SLACK';
+      }
+    }
     if (this.capstanRatchetBtn) {
       this.capstanRatchetBtn.textContent =
         capstan.ratchetDirection > 0 ? 'Ratchet: CW' : 'Ratchet: CCW';
@@ -379,6 +395,10 @@ export class GameUI {
     }
     if (this.capstanLugBtn) {
       this.capstanLugBtn.textContent = `Lug #${capstan.activeSlot + 1}`;
+    }
+    if (this.capstanConnectBtn) {
+      this.capstanConnectBtn.classList.toggle('is-active', connecting);
+      this.capstanConnectBtn.textContent = connecting ? 'Cancel Link' : 'Link Chain';
     }
   }
 
@@ -489,6 +509,8 @@ export class GameUI {
     this.capstanRatchetBtn?.addEventListener('click', () => this.onCapstanAction?.('toggle-ratchet'));
     this.capstanChainBtn?.addEventListener('click', () => this.onCapstanAction?.('toggle-chain'));
     this.capstanLugBtn?.addEventListener('click', () => this.onCapstanAction?.('cycle-lug'));
+    this.capstanConnectBtn?.addEventListener('click', () => this.onCapstanAction?.('toggle-connect'));
+    this.capstanDetachBtn?.addEventListener('click', () => this.onCapstanAction?.('detach-chain'));
     this.capstanNextBtn?.addEventListener('click', () => this.onCapstanAction?.('next-node'));
   }
 

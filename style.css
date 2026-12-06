@@ -725,6 +725,22 @@ body {
   border-color: rgba(94, 234, 212, 0.45);
 }
 
+.dock-btn.is-active {
+  background: rgba(94, 234, 212, 0.22);
+  border-color: var(--accent-prism);
+  color: #ffffff;
+}
+
+.dock-badge--taut {
+  color: var(--accent-beam);
+  border-color: rgba(246, 201, 93, 0.45);
+}
+
+.dock-badge--high {
+  color: #fda4af;
+  border-color: rgba(251, 113, 133, 0.55);
+}
+
 @keyframes lockedShake {
   0%,
   100% {

@@ -1,9 +1,10 @@
-import { GameObject } from './physics.js';
+import { GameObject, normalizeAngle } from './physics.js';
 
 /**
  * Heavy Cargo Barge entity module for G1167: Fresnel Capstan.
- * Extends GameObject with OBB collision geometry, delta-time kinematics,
- * mooring endpoints, and animated harbor heave.
+ * Reusable GameObject supporting mass, momentum, hydrodynamic drag,
+ * skin friction, anisotropic ocean resistance, chain pulling forces,
+ * ocean current forces, and smooth anti-teleportation integration.
  */
 export class Barge extends GameObject {
   /**
@@ -17,6 +18,13 @@ export class Barge extends GameObject {
     angle = 0,
     length = 118,
     width = 50,
+    mass = null,
+    dragCoeff = 1.15,
+    frictionCoeff = 14,
+    oceanResistance = 2.1,
+    lateralResistance = 3.8,
+    angularDrag = 3.6,
+    maxSpeed = 145,
     hullColor = '#254a63',
     trimColor = '#d97706',
     cargoStyle = 'crates'
@@ -29,12 +37,46 @@ export class Barge extends GameObject {
       radius: Math.max(length, width) * 0.5,
       kind: 'barge'
     });
+
     this.name = name;
     this.length = length;
     this.width = width;
     this.hullColor = hullColor;
     this.trimColor = trimColor;
     this.cargoStyle = cargoStyle;
+
+    // Physical properties scaled naturally by vessel displacement if mass is omitted
+    const areaFactor = (length * width) / (118 * 50);
+    this.mass = Math.max(0.5, mass ?? (cargoStyle === 'containers' ? 2.4 : 2.0) * areaFactor);
+    this.invMass = 1 / this.mass;
+    // Rotational moment of inertia for a rectangular hull: (1/12) * m * (L^2 + W^2)
+    this.inertia = (this.mass * (length * length + width * width)) / 12;
+    this.invInertia = 1 / this.inertia;
+
+    // Hydrodynamic drag, friction, and ocean resistance parameters
+    this.dragCoeff = dragCoeff;
+    this.frictionCoeff = frictionCoeff;
+    this.oceanResistance = oceanResistance;
+    this.lateralResistance = lateralResistance;
+    this.angularDrag = angularDrag;
+    this.maxSpeed = maxSpeed;
+    this.maxAngularSpeed = 1.6;
+
+    // Force & torque accumulators (reset every physics step)
+    this.fx = 0;
+    this.fy = 0;
+    this.torque = 0;
+
+    // Telemetry Breakdown (for debugging, HUD, and verification)
+    this.chainForceX = 0;
+    this.chainForceY = 0;
+    this.currentForceX = 0;
+    this.currentForceY = 0;
+    this.momentumX = 0;
+    this.momentumY = 0;
+    this.angularMomentum = 0;
+
+    // Visual heave & state flags
     this.phaseOffset = (x * 0.017 + y * 0.023) % (Math.PI * 2);
     this.heaveY = 0;
     this.rollAngle = 0;
@@ -57,11 +99,158 @@ export class Barge extends GameObject {
   }
 
   /**
-   * Advance barge physics position via delta time and compute subtle wave heave.
+   * Clear force and torque accumulators at the start of a physics step.
+   */
+  clearForces() {
+    this.fx = 0;
+    this.fy = 0;
+    this.torque = 0;
+    this.chainForceX = 0;
+    this.chainForceY = 0;
+    this.currentForceX = 0;
+    this.currentForceY = 0;
+  }
+
+  /**
+   * Apply a 2D force vector, optionally at a world-space point (generating yaw torque).
+   * @param {number} fx
+   * @param {number} fy
+   * @param {{ x: number, y: number } | null} [worldPoint=null]
+   * @param {'chain'|'current'|'other'} [source='other']
+   */
+  applyForce(fx, fy, worldPoint = null, source = 'other') {
+    this.fx += fx;
+    this.fy += fy;
+
+    if (source === 'chain') {
+      this.chainForceX += fx;
+      this.chainForceY += fy;
+    } else if (source === 'current') {
+      this.currentForceX += fx;
+      this.currentForceY += fy;
+    }
+
+    if (worldPoint) {
+      const rx = worldPoint.x - this.x;
+      const ry = worldPoint.y - this.y;
+      this.torque += rx * fy - ry * fx;
+    }
+  }
+
+  /**
+   * Apply an instantaneous linear impulse (e.g. collision response).
+   * @param {number} ix
+   * @param {number} iy
+   */
+  applyImpulse(ix, iy) {
+    this.vx += ix * this.invMass;
+    this.vy += iy * this.invMass;
+    this._updateMomentum();
+  }
+
+  /**
+   * Current linear speed in world units/sec.
+   * @returns {number}
+   */
+  getSpeed() {
+    return Math.hypot(this.vx, this.vy);
+  }
+
+  /**
+   * Current linear and angular momentum.
+   * @returns {{ px: number, py: number, magnitude: number, angular: number }}
+   */
+  getMomentum() {
+    this._updateMomentum();
+    return {
+      px: this.momentumX,
+      py: this.momentumY,
+      magnitude: Math.hypot(this.momentumX, this.momentumY),
+      angular: this.angularMomentum
+    };
+  }
+
+  /**
+   * Integrate forces, hydrodynamic drag, skin friction, ocean resistance,
+   * momentum, velocity, and position smoothly with anti-teleportation clamping.
+   * @param {number} dt
+   */
+  integrate(dt) {
+    if (dt <= 0) return;
+
+    // 1. Apply external forces (chain pull + ocean currents) via F = m*a
+    this.vx += this.fx * this.invMass * dt;
+    this.vy += this.fy * this.invMass * dt;
+    this.angularVelocity += this.torque * this.invInertia * dt;
+
+    // 2. Anisotropic ocean resistance (hull keel resists lateral drift more than forward glide)
+    const cos = Math.cos(this.angle);
+    const sin = Math.sin(this.angle);
+    const forwardSpeed = this.vx * cos + this.vy * sin;
+    const lateralSpeed = -this.vx * sin + this.vy * cos;
+
+    // Quadratic hydrodynamic drag + linear ocean resistance along hull axes
+    const forwardDrag =
+      this.oceanResistance * forwardSpeed +
+      this.dragCoeff * 0.012 * forwardSpeed * Math.abs(forwardSpeed);
+    const lateralDrag =
+      this.lateralResistance * lateralSpeed +
+      this.dragCoeff * 0.032 * lateralSpeed * Math.abs(lateralSpeed);
+
+    const nextForward = forwardSpeed * Math.exp(-this.oceanResistance * dt) - (forwardDrag - this.oceanResistance * forwardSpeed) * this.invMass * dt;
+    const nextLateral = lateralSpeed * Math.exp(-this.lateralResistance * dt) - (lateralDrag - this.lateralResistance * lateralSpeed) * this.invMass * dt;
+
+    this.vx = nextForward * cos - nextLateral * sin;
+    this.vy = nextForward * sin + nextLateral * cos;
+
+    // 3. Water skin friction (smooth deceleration to rest when driving forces subside)
+    const speed = Math.hypot(this.vx, this.vy);
+    const externalForceMag = Math.hypot(this.fx, this.fy);
+    if (speed > 0) {
+      const frictionDrop = this.frictionCoeff * this.invMass * dt;
+      if (speed <= frictionDrop && externalForceMag < this.frictionCoeff * 0.6) {
+        this.vx = 0;
+        this.vy = 0;
+      } else {
+        const scale = Math.max(0, speed - frictionDrop * 0.35) / speed;
+        this.vx *= scale;
+        this.vy *= scale;
+      }
+    }
+
+    // 4. Angular ocean resistance & damping
+    this.angularVelocity *= Math.exp(-this.angularDrag * dt);
+    if (Math.abs(this.angularVelocity) < 0.0012 && Math.abs(this.torque) < 5) {
+      this.angularVelocity = 0;
+    }
+
+    // 5. Anti-teleportation guard: clamp maximum speed & per-step displacement
+    const clampedSpeed = Math.hypot(this.vx, this.vy);
+    if (clampedSpeed > this.maxSpeed) {
+      const s = this.maxSpeed / clampedSpeed;
+      this.vx *= s;
+      this.vy *= s;
+    }
+    this.angularVelocity = Math.max(
+      -this.maxAngularSpeed,
+      Math.min(this.maxAngularSpeed, this.angularVelocity)
+    );
+
+    const dx = Math.max(-18, Math.min(18, this.vx * dt));
+    const dy = Math.max(-18, Math.min(18, this.vy * dt));
+    this.x += dx;
+    this.y += dy;
+    this.angle = normalizeAngle(this.angle + this.angularVelocity * dt);
+
+    this._updateMomentum();
+  }
+
+  /**
+   * Advance ambient harbor wave heave/roll timers.
    * @param {number} dt
    */
   update(dt) {
-    super.update(dt);
+    this.elapsed += dt;
     const t = this.elapsed + this.phaseOffset;
     this.heaveY = Math.sin(t * 1.4) * 1.8;
     this.rollAngle = Math.sin(t * 0.95) * 0.018;
@@ -94,22 +283,39 @@ export class Barge extends GameObject {
   }
 
   /**
-   * Render heavy cargo barge hull, deck cargo, wheelhouse, and nav lights.
+   * Render heavy cargo barge hull, hydrodynamic wake, cargo, wheelhouse, and nav lights.
    * @param {CanvasRenderingContext2D} ctx
    */
   render(ctx) {
     const halfL = this.length * 0.5;
     const halfW = this.width * 0.5;
+    const speed = this.getSpeed();
 
     ctx.save();
     ctx.translate(this.x, this.y + this.heaveY);
     ctx.rotate(this.angle + this.rollAngle);
 
+    // Hydrodynamic wake V-lines when moving through ocean water
+    if (speed > 4) {
+      const wakeLen = Math.min(72, speed * 0.75);
+      const wakeAlpha = Math.min(0.42, speed / 110);
+      ctx.save();
+      ctx.strokeStyle = `rgba(186, 230, 253, ${wakeAlpha.toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-halfL + 4, -halfW * 0.7);
+      ctx.lineTo(-halfL - wakeLen, -halfW * 1.35);
+      ctx.moveTo(-halfL + 4, halfW * 0.7);
+      ctx.lineTo(-halfL - wakeLen, halfW * 1.35);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Animated waterline ripple halo around hull
     const rippleExpand = 5 + Math.sin((this.elapsed + this.phaseOffset) * 2.1) * 1.5;
     this._traceHullPath(ctx, halfL + rippleExpand, halfW + rippleExpand);
     ctx.strokeStyle = this.hovered
-      ? 'rgba(246, 201, 93, 0.45)'
+      ? 'rgba(246, 201, 93, 0.5)'
       : 'rgba(186, 230, 253, 0.16)';
     ctx.lineWidth = this.hovered ? 2.5 : 2;
     ctx.stroke();
@@ -188,6 +394,12 @@ export class Barge extends GameObject {
     }
 
     ctx.restore();
+  }
+
+  _updateMomentum() {
+    this.momentumX = this.mass * this.vx;
+    this.momentumY = this.mass * this.vy;
+    this.angularMomentum = this.inertia * this.angularVelocity;
   }
 
   /**

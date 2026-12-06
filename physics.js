@@ -590,11 +590,66 @@ export class AnchorChain {
   }
 }
 
+/**
+ * Sample the 2D ocean current velocity vector at world position (x, y)
+ * from level current channels with smooth cross-channel falloff.
+ * @param {number} x
+ * @param {number} y
+ * @param {Array<{ points: Array<{x:number,y:number}>, width: number, speed: number }>} currents
+ * @returns {{ vx: number, vy: number, strength: number }}
+ */
+export function sampleOceanCurrentAt(x, y, currents = []) {
+  let vx = 0;
+  let vy = 0;
+  let maxStrength = 0;
+
+  for (const current of currents) {
+    const pts = current.points;
+    if (!pts || pts.length < 2) continue;
+
+    const halfWidth = (current.width ?? 70) * 0.65;
+    let bestDistSq = Infinity;
+    let bestDirX = 0;
+    let bestDirY = 0;
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const closest = closestPointOnSegment(x, y, a, b);
+      const dx = x - closest.x;
+      const dy = y - closest.y;
+      const dSq = dx * dx + dy * dy;
+
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        const segX = b.x - a.x;
+        const segY = b.y - a.y;
+        const segLen = Math.hypot(segX, segY) || 1;
+        bestDirX = segX / segLen;
+        bestDirY = segY / segLen;
+      }
+    }
+
+    const dist = Math.sqrt(bestDistSq);
+    if (dist < halfWidth) {
+      const ratio = 1 - dist / halfWidth;
+      const falloff = ratio * ratio; // smooth quadratic channel edge falloff
+      const flowSpeed = (current.speed ?? 45) * falloff;
+      vx += bestDirX * flowSpeed;
+      vy += bestDirY * flowSpeed;
+      maxStrength = Math.max(maxStrength, falloff);
+    }
+  }
+
+  return { vx, vy, strength: maxStrength };
+}
+
 export class PhysicsWorld {
   constructor() {
     this.linearDamping = 2.6;
     this.angularDamping = 3.4;
     this.maxChainConnectDistance = 580;
+    this.currentCoupling = 1.45;
     this.lastCollisions = [];
   }
 
@@ -715,7 +770,8 @@ export class PhysicsWorld {
   }
 
   /**
-   * Advance chain segment simulation, tension, pulling forces, kinematics, and collisions.
+   * Advance ocean currents, chain segments, pulling forces, barge momentum/drag/friction,
+   * and collision detection/resolution.
    * @param {number} dt
    * @param {object} state
    * @returns {Array<object>} Detected collision events
@@ -740,27 +796,29 @@ export class PhysicsWorld {
       capstan.update(dt);
     }
 
+    for (const barge of barges) {
+      barge.colliding = false;
+      if (typeof barge.clearForces === 'function') {
+        barge.clearForces();
+      }
+    }
+
+    // 1. Apply ocean current forces to barges inside current channels
+    if (Array.isArray(level.currents)) {
+      this._applyCurrentForces(barges, level.currents);
+    }
+
+    // 2. Step dynamic anchor chains & accumulate chain pulling forces on barges
     const activeChains = chains ?? level.chains ?? [];
     if (entityMap && Array.isArray(activeChains)) {
       this._stepChainsAndPullForces(dt, activeChains, entityMap);
     }
 
-    const linearDecay = Math.exp(-this.linearDamping * dt);
-    const angularDecay = Math.exp(-this.angularDamping * dt);
-
+    // 3. Integrate barge mass, momentum, drag, friction, and ocean resistance
     for (const barge of barges) {
-      barge.vx *= linearDecay;
-      barge.vy *= linearDecay;
-      barge.angularVelocity *= angularDecay;
-      // Prevent micro-drift when essentially stationary in calm water
-      if (Math.hypot(barge.vx, barge.vy) < 0.08) {
-        barge.vx = 0;
-        barge.vy = 0;
+      if (typeof barge.integrate === 'function') {
+        barge.integrate(dt);
       }
-      if (Math.abs(barge.angularVelocity) < 0.001) {
-        barge.angularVelocity = 0;
-      }
-      barge.colliding = false;
       barge.update(dt);
     }
 
@@ -768,9 +826,31 @@ export class PhysicsWorld {
       buoy.update(dt);
     }
 
+    // 4. Detect & resolve collisions cleanly
     this.lastCollisions = this.detectCollisions({ level, capstans, barges, rocks, buoys });
     this._resolveCollisions(this.lastCollisions);
     return this.lastCollisions;
+  }
+
+  /**
+   * Apply hydrodynamic ocean current forces to barges based on local channel velocity.
+   * @param {Array<GameObject>} barges
+   * @param {Array<object>} currents
+   */
+  _applyCurrentForces(barges, currents) {
+    for (const barge of barges) {
+      const flow = sampleOceanCurrentAt(barge.x, barge.y, currents);
+      if (flow.strength <= 0.001) continue;
+
+      const relVx = flow.vx - barge.vx;
+      const relVy = flow.vy - barge.vy;
+      const fx = relVx * this.currentCoupling * (barge.mass ?? 1);
+      const fy = relVy * this.currentCoupling * (barge.mass ?? 1);
+
+      if (typeof barge.applyForce === 'function') {
+        barge.applyForce(fx, fy, null, 'current');
+      }
+    }
   }
 
   /**
@@ -820,13 +900,14 @@ export class PhysicsWorld {
         const ux = pullDx / pullLen;
         const uy = pullDy / pullLen;
 
-        barge.vx += ux * force * dt;
-        barge.vy += uy * force * dt;
-
-        const rx = bargePt.x - barge.x;
-        const ry = bargePt.y - barge.y;
-        const torque = (rx * uy - ry * ux) * force * 0.0022;
-        barge.angularVelocity += torque * dt;
+        // Scale pulling force so heavy barges accelerate smoothly and realistically
+        const pullForce = force * (barge.mass ?? 1) * 1.15;
+        if (typeof barge.applyForce === 'function') {
+          barge.applyForce(ux * pullForce, uy * pullForce, bargePt, 'chain');
+        } else {
+          barge.vx += ux * force * dt;
+          barge.vy += uy * force * dt;
+        }
       };
 
       applyToRef(chain.from, p1, p2);

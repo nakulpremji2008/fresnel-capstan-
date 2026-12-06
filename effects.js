@@ -518,67 +518,103 @@ export class EffectsLayer {
   }
 
   /**
-   * Render heavy iron anchor chains with subtle current sag and interlocking links.
+   * Render simulated multi-segment anchor chains with scrolling link phase,
+   * slack/taut visual states, and directional capstan haul/payout chevrons.
    * @param {CanvasRenderingContext2D} ctx
-   * @param {Array<{ p1: {x:number,y:number}, p2: {x:number,y:number}, sag: number, tension: number }>} chainSegments
+   * @param {Array<object>} chainSegments
    */
   renderAnchorChains(ctx, chainSegments = []) {
     for (let idx = 0; idx < chainSegments.length; idx++) {
       const seg = chainSegments[idx];
-      const { p1, p2, sag = 20 } = seg;
+      const { p1, p2, sag = 20, nodes = null, phaseOffset = 0, state = 'slack' } = seg;
       const tension = Math.max(0, Math.min(1, seg.tension ?? 0));
 
-      const midX = (p1.x + p2.x) * 0.5;
-      const midY =
-        (p1.y + p2.y) * 0.5 +
-        sag * (1.15 - tension * 0.55) +
-        Math.sin(this.elapsed * 1.7 + idx) * 2.5;
+      // Use simulated Verlet chain nodes when present; fallback to 3-point curve
+      const pathPts =
+        Array.isArray(nodes) && nodes.length >= 2
+          ? nodes
+          : [
+              p1,
+              {
+                x: (p1.x + p2.x) * 0.5,
+                y: (p1.y + p2.y) * 0.5 + sag * (1 - tension * 0.75)
+              },
+              p2
+            ];
 
-      // Underwater chain shadow
+      // 1. Underwater chain shadow along simulated segments
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(p1.x + 3, p1.y + 6);
-      ctx.quadraticCurveTo(midX + 3, midY + 7, p2.x + 3, p2.y + 6);
+      ctx.moveTo(pathPts[0].x + 3, pathPts[0].y + 6);
+      for (let i = 1; i < pathPts.length; i++) {
+        ctx.lineTo(pathPts[i].x + 3, pathPts[i].y + 6);
+      }
       ctx.strokeStyle = 'rgba(2, 10, 18, 0.42)';
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.stroke();
       ctx.restore();
 
-      // Sample points along quadratic curve to draw alternating iron chain links
-      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      // 2. Subtle glow spine when chain is taut or under high tension
+      if (state === 'taut' || state === 'high-tension') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(pathPts[0].x, pathPts[0].y);
+        for (let i = 1; i < pathPts.length; i++) {
+          ctx.lineTo(pathPts[i].x, pathPts[i].y);
+        }
+        ctx.strokeStyle =
+          state === 'high-tension'
+            ? 'rgba(251, 113, 133, 0.28)'
+            : 'rgba(246, 201, 93, 0.22)';
+        ctx.lineWidth = 9;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Walk cumulative arc length along segments and draw scrolling interlocking links
       const linkStep = 10.5;
-      const count = Math.max(4, Math.floor(dist / linkStep));
+      const cumulative = [0];
+      let totalLen = 0;
+      for (let i = 1; i < pathPts.length; i++) {
+        totalLen += Math.hypot(
+          pathPts[i].x - pathPts[i - 1].x,
+          pathPts[i].y - pathPts[i - 1].y
+        );
+        cumulative.push(totalLen);
+      }
+
+      if (totalLen < 2) continue;
+
       const linkStroke =
-        tension > 0.72
+        state === 'high-tension' || tension > 0.72
           ? '#fb7185'
-          : tension > 0.32
+          : state === 'taut' || tension > 0.12
             ? '#f6c95d'
             : '#94a3b8';
       const linkFill =
-        tension > 0.72
+        state === 'high-tension' || tension > 0.72
           ? '#fecdd3'
-          : tension > 0.32
+          : state === 'taut' || tension > 0.12
             ? '#fde68a'
             : '#cbd5e1';
 
+      // Scroll links along the chain path when capstan rotates
+      const period = linkStep * 2;
+      const phaseShift = ((phaseOffset % period) + period) % period;
+
       ctx.save();
-      for (let i = 0; i <= count; i++) {
-        const t = i / count;
-        const inv = 1 - t;
-        const x = inv * inv * p1.x + 2 * inv * t * midX + t * t * p2.x;
-        const y = inv * inv * p1.y + 2 * inv * t * midY + t * t * p2.y;
-
-        const tx = 2 * inv * (midX - p1.x) + 2 * t * (p2.x - midX);
-        const ty = 2 * inv * (midY - p1.y) + 2 * t * (p2.y - midY);
-        const angle = Math.atan2(ty, tx);
-
+      let linkIndex = 0;
+      for (let s = phaseShift * 0.5; s <= totalLen; s += linkStep, linkIndex++) {
+        const sample = this._sampleChainArc(pathPts, cumulative, s);
         ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(angle);
+        ctx.translate(sample.x, sample.y);
+        ctx.rotate(sample.angle);
 
-        if (i % 2 === 0) {
-          // Flat-lying oval iron link
+        if (linkIndex % 2 === 0) {
           ctx.beginPath();
           ctx.ellipse(0, 0, 5.2, 2.9, 0, 0, Math.PI * 2);
           ctx.strokeStyle = linkStroke;
@@ -588,7 +624,6 @@ export class EffectsLayer {
           ctx.lineWidth = 0.8;
           ctx.stroke();
         } else {
-          // Edge-on interlocking link
           ctx.beginPath();
           ctx.roundRect(-4.2, -1.3, 8.4, 2.6, 1.2);
           ctx.fillStyle = linkFill;
@@ -600,21 +635,24 @@ export class EffectsLayer {
         ctx.restore();
       }
 
-      // Direction indicator chevron at midpoint when attached to a capstan
+      // 4. Midpoint direction & slack/taut badge chevron when attached to a capstan
       if (seg.chainMode) {
-        const inv = 0.5;
-        const mx = inv * inv * p1.x + 2 * inv * 0.5 * midX + 0.25 * p2.x;
-        const my = inv * inv * p1.y + 2 * inv * 0.5 * midY + 0.25 * p2.y;
-        const dirAngle = Math.atan2(p2.y - p1.y, p2.x - p1.x) + (seg.chainMode === 'haul' ? Math.PI : 0);
+        const mid = this._sampleChainArc(pathPts, cumulative, totalLen * 0.5);
+        const dirAngle = mid.angle + (seg.chainMode === 'haul' ? Math.PI : 0);
 
         ctx.save();
-        ctx.translate(mx, my);
+        ctx.translate(mid.x, mid.y);
         ctx.rotate(dirAngle);
         ctx.beginPath();
         ctx.arc(0, 0, 8, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(7, 17, 26, 0.82)';
+        ctx.fillStyle = 'rgba(7, 17, 26, 0.86)';
         ctx.fill();
-        ctx.strokeStyle = seg.chainMode === 'haul' ? '#5eead4' : '#f6c95d';
+        ctx.strokeStyle =
+          state === 'high-tension'
+            ? '#fb7185'
+            : seg.chainMode === 'haul'
+              ? '#5eead4'
+              : '#f6c95d';
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
@@ -628,6 +666,76 @@ export class EffectsLayer {
 
       ctx.restore();
     }
+  }
+
+  /**
+   * Render interactive chain-connection preview line with validation status.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ p1: {x:number,y:number}, p2: {x:number,y:number}, valid: boolean, reason: string } | null} preview
+   */
+  renderChainConnectionPreview(ctx, preview) {
+    if (!preview) return;
+    const { p1, p2, valid, reason } = preview;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([8, 6]);
+    ctx.lineDashOffset = -this.elapsed * 28;
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.strokeStyle = valid ? '#5eead4' : '#fb7185';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.beginPath();
+    ctx.arc(p2.x, p2.y, 7, 0, Math.PI * 2);
+    ctx.fillStyle = valid ? 'rgba(94, 234, 212, 0.3)' : 'rgba(251, 113, 133, 0.3)';
+    ctx.fill();
+    ctx.strokeStyle = valid ? '#5eead4' : '#fb7185';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    if (reason) {
+      const mx = (p1.x + p2.x) * 0.5;
+      const my = (p1.y + p2.y) * 0.5 - 12;
+      ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = valid ? '#99f6e4' : '#fecdd3';
+      ctx.fillText(reason, mx, my);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Sample position and tangent angle along a segmented chain polyline.
+   * @param {Array<{ x: number, y: number }>} pts
+   * @param {Array<number>} cumulative
+   * @param {number} distance
+   * @returns {{ x: number, y: number, angle: number }}
+   */
+  _sampleChainArc(pts, cumulative, distance) {
+    const total = cumulative[cumulative.length - 1] || 1;
+    const target = Math.max(0, Math.min(total, distance));
+
+    let segIdx = 0;
+    while (segIdx < cumulative.length - 2 && cumulative[segIdx + 1] < target) {
+      segIdx++;
+    }
+
+    const a = pts[segIdx];
+    const b = pts[segIdx + 1];
+    const startD = cumulative[segIdx];
+    const endD = cumulative[segIdx + 1];
+    const span = Math.max(0.0001, endD - startD);
+    const t = (target - startD) / span;
+
+    return {
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+      angle: Math.atan2(b.y - a.y, b.x - a.x)
+    };
   }
 
   /**
