@@ -417,6 +417,38 @@
             </div>
           </div>
         </section>
+        <!-- In-Game Capstan Control Dock -->
+        <aside
+          id="capstan-dock"
+          class="capstan-dock is-hidden"
+          aria-label="Selected Capstan Controls"
+        >
+          <div class="capstan-dock-info">
+            <span id="capstan-node-name" class="dock-badge dock-badge--node">NODE A1</span>
+            <span id="capstan-node-mode" class="dock-badge">Two-Node</span>
+            <span id="capstan-tension" class="dock-badge dock-badge--tension">Tension: 0%</span>
+          </div>
+          <div class="capstan-dock-controls">
+            <button id="btn-capstan-ccw" class="dock-btn" type="button" title="Rotate Counter-Clockwise (Q)">
+              &#8634; CCW
+            </button>
+            <button id="btn-capstan-cw" class="dock-btn" type="button" title="Rotate Clockwise (E)">
+              &#8635; CW
+            </button>
+            <button id="btn-capstan-ratchet" class="dock-btn dock-btn--gold" type="button" title="Toggle Ratchet Pawl Direction (G)">
+              Ratchet: CW
+            </button>
+            <button id="btn-capstan-chain" class="dock-btn dock-btn--teal" type="button" title="Toggle Chain Direction (F)">
+              Chain: Haul
+            </button>
+            <button id="btn-capstan-lug" class="dock-btn" type="button" title="Cycle Attachment Lug">
+              Lug #1
+            </button>
+            <button id="btn-capstan-next" class="dock-btn" type="button" title="Select Next Capstan Node">
+              Next Node
+            </button>
+          </div>
+        </aside>
       </div>
     </main>
 

@@ -1,4 +1,10 @@
-import { PhysicsWorld, RockObstacle, AnchorBuoy } from './physics.js';
+import {
+  PhysicsWorld,
+  RockObstacle,
+  AnchorBuoy,
+  resolveChainEndpoint,
+  normalizeAngle
+} from './physics.js';
 import { LEVELS, getLevel } from './levels.js';
 import { Controls } from './controls.js';
 import { GameUI } from './ui.js';
@@ -35,7 +41,7 @@ export class Game {
 
     this.sound = new SoundManager();
     this.controls = new Controls(canvas, {
-      onKeyAction: (key) => this._handleKeyAction(key)
+      onKeyAction: (key, event) => this._handleKeyAction(key, event)
     });
     this.physics = new PhysicsWorld();
     this.effects = new EffectsLayer();
@@ -47,7 +53,7 @@ export class Game {
         this.setState(GAME_STATES.PLAYING, { syncUI: false });
         this.ui.setStatus({
           status: `Level ${this.level.number} Active`,
-          hint: `${this.level.name} — P to Pause, R to Restart, Esc for Menu`
+          hint: `${this.level.name} — Drag capstan ring to rotate, center to move, P to Pause`
         });
       },
       onPause: () => this.pause(),
@@ -58,6 +64,7 @@ export class Game {
           this.setState(target, { syncUI: false });
         }
       },
+      onCapstanAction: (action) => this.handleCapstanAction(action),
       onSettingsChange: (settings) => {
         this.effects.applySettings(settings);
       }
@@ -79,6 +86,19 @@ export class Game {
     this.entities = [];
     this.entityMap = new Map();
     this.collisions = [];
+
+    // Capstan selection & drag interaction state
+    this.selectedCapstan = null;
+    this.dragState = {
+      capstan: null,
+      mode: null, // 'rotate' | 'move'
+      lastAngle: 0,
+      offsetX: 0,
+      offsetY: 0,
+      validX: 0,
+      validY: 0,
+      moved: false
+    };
 
     this._onResize = () => this.handleResize();
     this._onVisibilityChange = () => {
@@ -128,6 +148,9 @@ export class Game {
     if (syncUI) {
       this.ui.showScreen(nextState, { silent });
     }
+    if (nextState === GAME_STATES.PLAYING) {
+      this.ui.updateCapstanDock(this.selectedCapstan);
+    }
   }
 
   /**
@@ -135,6 +158,7 @@ export class Game {
    */
   pause() {
     if (this.state !== GAME_STATES.PLAYING) return;
+    this._clearDragState();
     this.setState(GAME_STATES.PAUSED);
   }
 
@@ -147,7 +171,7 @@ export class Game {
     this.setState(GAME_STATES.PLAYING);
     this.ui.setStatus({
       status: `Level ${this.level.number} Active`,
-      hint: `${this.level.name} — P to Pause, R to Restart, Esc for Menu`
+      hint: `${this.level.name} — Drag capstan ring to rotate, center to move, P to Pause`
     });
   }
 
@@ -163,6 +187,7 @@ export class Game {
    * Restart the current level in-place without reloading the browser.
    */
   restart() {
+    this._clearDragState();
     this.loadLevel(this.currentLevelIndex);
     this.lastTimestamp = performance.now();
     this.sound.playSelect();
@@ -184,6 +209,7 @@ export class Game {
     this.levelElapsed = 0;
     this.collisions = [];
     this.entityMap.clear();
+    this._clearDragState();
 
     this.capstans = this.level.capstans.map((cfg) => {
       const capstan = new Capstan(cfg);
@@ -210,6 +236,10 @@ export class Game {
     });
 
     this.entities = [...this.rocks, ...this.buoys, ...this.barges, ...this.capstans];
+    this.physics.initializeChains(this.level.chains, this.entityMap);
+
+    // Select first capstan node by default
+    this.selectCapstan(this.capstans[0] ?? null);
 
     this.ui.setStatus({
       level: `Level ${this.level.number ?? '1'}: ${this.level.name}`
@@ -218,6 +248,54 @@ export class Game {
     if (this.width > 0 && this.height > 0) {
       this.handleResize();
     }
+  }
+
+  /**
+   * Select a capstan node and update UI telemetry.
+   * @param {Capstan | null} capstan
+   */
+  selectCapstan(capstan) {
+    for (const c of this.capstans) {
+      c.selected = c === capstan;
+    }
+    this.selectedCapstan = capstan;
+    this.ui.updateCapstanDock(capstan);
+  }
+
+  /**
+   * Execute a capstan control action from the HUD dock or keyboard.
+   * @param {'rotate-cw'|'rotate-ccw'|'toggle-ratchet'|'toggle-chain'|'cycle-lug'|'next-node'} action
+   */
+  handleCapstanAction(action) {
+    if (this.state !== GAME_STATES.PLAYING) return;
+    const capstan = this.selectedCapstan ?? this.capstans[0] ?? null;
+    if (!capstan) return;
+
+    if (action === 'next-node' && this.capstans.length > 0) {
+      const idx = this.capstans.indexOf(capstan);
+      const next = this.capstans[(idx + 1) % this.capstans.length];
+      this.selectCapstan(next);
+      this.sound.playClick();
+      return;
+    }
+
+    if (action === 'rotate-cw') {
+      this._rotateCapstan(capstan, capstan.toothStep);
+    } else if (action === 'rotate-ccw') {
+      this._rotateCapstan(capstan, -capstan.toothStep);
+    } else if (action === 'toggle-ratchet') {
+      capstan.toggleRatchetDirection();
+      this.sound.playClick();
+    } else if (action === 'toggle-chain') {
+      capstan.toggleChainMode();
+      this.sound.playClick();
+    } else if (action === 'cycle-lug') {
+      const slot = capstan.cycleAttachmentSlot();
+      this._assignCapstanChainSlot(capstan, slot);
+      this.sound.playClick();
+    }
+
+    this.ui.updateCapstanDock(capstan);
   }
 
   handleResize() {
@@ -276,6 +354,8 @@ export class Game {
     if (this.state === GAME_STATES.PLAYING) {
       this.levelElapsed += dt;
       this._updatePointerHover();
+      this._handleCapstanPointer();
+      this._handleCapstanHoldKeys(dt);
     } else {
       for (const entity of this.entities) {
         entity.hovered = false;
@@ -288,14 +368,19 @@ export class Game {
     const lh = this.level.lighthouse;
     lh.beamAngle = (lh.beamAngle + lh.beamSpeed * dt) % (Math.PI * 2);
 
-    // Step physics kinematics, reusable GameObjects, and collision framework
+    // Step physics kinematics, chain tension/pulling forces, and collisions
     this.collisions = this.physics.step(dt, {
       level: this.level,
       capstans: this.capstans,
       barges: this.barges,
       rocks: this.rocks,
-      buoys: this.buoys
+      buoys: this.buoys,
+      entityMap: this.entityMap
     });
+
+    if (this.state === GAME_STATES.PLAYING) {
+      this.ui.updateCapstanDock(this.selectedCapstan);
+    }
 
     this.controls.consumeFrameEvents();
   }
@@ -331,7 +416,7 @@ export class Game {
     // 4. Headland, breakwater, harbor & docks
     this.effects.renderHarborAndLand(ctx, this.level);
 
-    // 5. Anchor buoys & heavy iron anchor chains
+    // 5. Anchor buoys & tension-colored iron anchor chains
     this.effects.renderAnchorBuoys(ctx, this.buoys);
     this.effects.renderAnchorChains(ctx, this._resolveChainSegments());
 
@@ -358,17 +443,205 @@ export class Game {
     this._renderPointerMarker(ctx);
   }
 
+  /**
+   * Apply ratchet-checked rotation to a capstan and update attached chain rest lengths.
+   * @param {Capstan} capstan
+   * @param {number} deltaAngle
+   * @returns {boolean}
+   */
+  _rotateCapstan(capstan, deltaAngle) {
+    const prevFlash = capstan.pawlBlockedFlash;
+    const res = capstan.applyRatchetRotation(deltaAngle);
+
+    if (!res.accepted) {
+      if (prevFlash <= 0.1) {
+        this.sound.playRatchetBlocked();
+      }
+      return false;
+    }
+
+    if (res.ticked) {
+      this.sound.playRatchetClick();
+    }
+
+    if (res.chainDelta !== 0 && Array.isArray(this.level.chains)) {
+      for (const chain of this.level.chains) {
+        const attached =
+          (chain.from?.type === 'capstan' && chain.from.id === capstan.id) ||
+          (chain.to?.type === 'capstan' && chain.to.id === capstan.id);
+        if (!attached) continue;
+
+        chain.restLength = Math.max(
+          chain.minLength ?? 52,
+          Math.min(chain.maxLength ?? 680, chain.restLength + res.chainDelta)
+        );
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * Reassign attached chains on a capstan to the selected attachment lug slot.
+   * @param {Capstan} capstan
+   * @param {number} slot
+   */
+  _assignCapstanChainSlot(capstan, slot) {
+    if (!Array.isArray(this.level.chains)) return;
+    for (const chain of this.level.chains) {
+      if (chain.from?.type === 'capstan' && chain.from.id === capstan.id) {
+        chain.from.slot = slot;
+        break;
+      }
+      if (chain.to?.type === 'capstan' && chain.to.id === capstan.id) {
+        chain.to.slot = slot;
+        break;
+      }
+    }
+  }
+
+  _handleCapstanPointer() {
+    const { worldX, worldY, justPressed, down, justReleased } = this.controls.pointer;
+
+    if (justPressed) {
+      // 1. Check attachment lug click on currently selected capstan
+      if (this.selectedCapstan) {
+        const lugSlot = this.selectedCapstan.findAttachmentSlotAt(worldX, worldY);
+        if (lugSlot !== null) {
+          this.selectedCapstan.activeSlot = lugSlot;
+          this.selectedCapstan.showNotice(`LUG #${lugSlot + 1}`);
+          this._assignCapstanChainSlot(this.selectedCapstan, lugSlot);
+          this.sound.playClick();
+          this.ui.updateCapstanDock(this.selectedCapstan);
+          return;
+        }
+
+        // 2. Check outer rotation ring drag on selected capstan
+        if (this.selectedCapstan.isPointOnRotationRing(worldX, worldY)) {
+          this.dragState.capstan = this.selectedCapstan;
+          this.dragState.mode = 'rotate';
+          this.dragState.lastAngle = Math.atan2(
+            worldY - this.selectedCapstan.y,
+            worldX - this.selectedCapstan.x
+          );
+          this.selectedCapstan.draggingMode = 'rotate';
+          return;
+        }
+      }
+
+      // 3. Check capstan body hit to select & begin repositioning
+      const hitCapstan = this.capstans.find((c) => c.containsPoint(worldX, worldY));
+      if (hitCapstan) {
+        this.selectCapstan(hitCapstan);
+        this.sound.playClick();
+
+        if (hitCapstan.repositionable) {
+          this.dragState.capstan = hitCapstan;
+          this.dragState.mode = 'move';
+          this.dragState.offsetX = hitCapstan.x - worldX;
+          this.dragState.offsetY = hitCapstan.y - worldY;
+          this.dragState.validX = hitCapstan.x;
+          this.dragState.validY = hitCapstan.y;
+          this.dragState.moved = false;
+          hitCapstan.draggingMode = 'move';
+        }
+        return;
+      }
+    }
+
+    // Active drag update
+    const activeCap = this.dragState.capstan;
+    if (down && activeCap) {
+      if (this.dragState.mode === 'rotate') {
+        const currentAngle = Math.atan2(worldY - activeCap.y, worldX - activeCap.x);
+        const delta = normalizeAngle(currentAngle - this.dragState.lastAngle);
+        if (Math.abs(delta) > 0.004) {
+          this._rotateCapstan(activeCap, delta);
+          this.dragState.lastAngle = currentAngle;
+        }
+      } else if (this.dragState.mode === 'move') {
+        const nextX = worldX + this.dragState.offsetX;
+        const nextY = worldY + this.dragState.offsetY;
+        const distMoved = Math.hypot(nextX - this.dragState.validX, nextY - this.dragState.validY);
+        if (distMoved > 3) this.dragState.moved = true;
+
+        const valid = this.physics.canPlaceCapstan(
+          nextX,
+          nextY,
+          activeCap.radius,
+          {
+            level: this.level,
+            capstans: this.capstans,
+            barges: this.barges,
+            rocks: this.rocks
+          },
+          activeCap.id
+        );
+
+        activeCap.x = nextX;
+        activeCap.y = nextY;
+        activeCap.moveInvalid = !valid;
+        if (valid) {
+          this.dragState.validX = nextX;
+          this.dragState.validY = nextY;
+        }
+      }
+    }
+
+    // End drag
+    if (justReleased && activeCap) {
+      if (this.dragState.mode === 'move') {
+        if (activeCap.moveInvalid) {
+          activeCap.x = this.dragState.validX;
+          activeCap.y = this.dragState.validY;
+          activeCap.moveInvalid = false;
+          activeCap.showNotice('INVALID POSITION');
+          this.sound.playRatchetBlocked();
+        } else if (this.dragState.moved) {
+          activeCap.showNotice('NODE REPOSITIONED');
+          this.sound.playNodeMove();
+        }
+      }
+      this._clearDragState();
+    }
+  }
+
+  _handleCapstanHoldKeys(dt) {
+    const capstan = this.selectedCapstan;
+    if (!capstan) return;
+
+    const rate = 2.4;
+    if (this.controls.isKeyDown('q') || this.controls.isKeyDown('arrowleft')) {
+      this._rotateCapstan(capstan, -rate * dt);
+    } else if (this.controls.isKeyDown('e') || this.controls.isKeyDown('arrowright')) {
+      this._rotateCapstan(capstan, rate * dt);
+    }
+  }
+
+  _clearDragState() {
+    if (this.dragState.capstan) {
+      this.dragState.capstan.draggingMode = null;
+      this.dragState.capstan.moveInvalid = false;
+    }
+    this.dragState.capstan = null;
+    this.dragState.mode = null;
+    this.dragState.moved = false;
+  }
+
   _updatePointerHover() {
     const { active, worldX, worldY } = this.controls.pointer;
     for (const capstan of this.capstans) {
-      capstan.hovered = active && capstan.containsPoint(worldX, worldY);
+      capstan.hovered =
+        active &&
+        (capstan.containsPoint(worldX, worldY) ||
+          (capstan.selected && capstan.isPointOnRotationRing(worldX, worldY)));
     }
     for (const barge of this.barges) {
       barge.hovered = active && barge.containsPoint(worldX, worldY);
     }
   }
 
-  _handleKeyAction(key) {
+  _handleKeyAction(key, event) {
     if (key === 'p') {
       if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
         this.togglePause();
@@ -383,6 +656,22 @@ export class Game {
       return;
     }
 
+    if (key === 'f' && this.state === GAME_STATES.PLAYING) {
+      this.handleCapstanAction('toggle-chain');
+      return;
+    }
+
+    if (key === 'g' && this.state === GAME_STATES.PLAYING) {
+      this.handleCapstanAction('toggle-ratchet');
+      return;
+    }
+
+    if (key === 'tab' && this.state === GAME_STATES.PLAYING) {
+      event?.preventDefault?.();
+      this.handleCapstanAction('next-node');
+      return;
+    }
+
     if (key === 'escape') {
       if (this.state === GAME_STATES.PLAYING) {
         this.pause();
@@ -393,36 +682,32 @@ export class Game {
   }
 
   /**
-   * Resolve chain endpoint coordinates from live entities and buoys.
-   * @returns {Array<{ p1: {x:number,y:number}, p2: {x:number,y:number}, sag: number, tension: number }>}
+   * Resolve chain endpoint coordinates, tension, and capstan chain mode for rendering.
+   * @returns {Array<object>}
    */
   _resolveChainSegments() {
     return this.level.chains
       .map((chain) => {
-        const p1 = this._resolveEndpoint(chain.from);
-        const p2 = this._resolveEndpoint(chain.to);
+        const p1 = resolveChainEndpoint(chain.from, this.entityMap);
+        const p2 = resolveChainEndpoint(chain.to, this.entityMap);
         if (!p1 || !p2) return null;
-        return { p1, p2, sag: chain.sag, tension: chain.tension };
+
+        let chainMode = null;
+        if (chain.from?.type === 'capstan') {
+          chainMode = this.entityMap.get(chain.from.id)?.chainMode ?? null;
+        } else if (chain.to?.type === 'capstan') {
+          chainMode = this.entityMap.get(chain.to.id)?.chainMode ?? null;
+        }
+
+        return {
+          p1,
+          p2,
+          sag: chain.sag ?? 20,
+          tension: chain.tension ?? 0,
+          chainMode
+        };
       })
       .filter(Boolean);
-  }
-
-  /**
-   * @param {object} ref
-   * @returns {{ x: number, y: number } | null}
-   */
-  _resolveEndpoint(ref) {
-    if (!ref) return null;
-    if (ref.type === 'point') return { x: ref.x, y: ref.y };
-    const entity = this.entityMap.get(ref.id);
-    if (!entity) return null;
-
-    if (ref.type === 'buoy' || ref.type === 'capstan') {
-      return { x: entity.x, y: entity.y };
-    }
-    if (ref.type === 'bargeBow') return entity.getBowPoint();
-    if (ref.type === 'bargeStern') return entity.getSternPoint();
-    return null;
   }
 
   /**

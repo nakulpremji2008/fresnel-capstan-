@@ -101,6 +101,7 @@ export class GameUI {
     onResume = null,
     onRestart = null,
     onNavigate = null,
+    onCapstanAction = null,
     onSettingsChange = null
   } = {}) {
     this.sound = sound;
@@ -110,6 +111,7 @@ export class GameUI {
     this.onResume = onResume;
     this.onRestart = onRestart;
     this.onNavigate = onNavigate;
+    this.onCapstanAction = onCapstanAction;
     this.onSettingsChange = onSettingsChange;
 
     this.activeScreen = 'menu';
@@ -129,6 +131,18 @@ export class GameUI {
     this.hudLevelsBtn = document.getElementById('btn-hud-levels');
     this.hudMenuBtn = document.getElementById('btn-hud-menu');
     this.hudSoundBtn = document.getElementById('btn-hud-sound');
+
+    // Capstan Control Dock elements
+    this.capstanDockEl = document.getElementById('capstan-dock');
+    this.capstanNameEl = document.getElementById('capstan-node-name');
+    this.capstanModeEl = document.getElementById('capstan-node-mode');
+    this.capstanTensionEl = document.getElementById('capstan-tension');
+    this.capstanCcwBtn = document.getElementById('btn-capstan-ccw');
+    this.capstanCwBtn = document.getElementById('btn-capstan-cw');
+    this.capstanRatchetBtn = document.getElementById('btn-capstan-ratchet');
+    this.capstanChainBtn = document.getElementById('btn-capstan-chain');
+    this.capstanLugBtn = document.getElementById('btn-capstan-lug');
+    this.capstanNextBtn = document.getElementById('btn-capstan-next');
 
     // Screen elements
     this.screens = {
@@ -289,6 +303,7 @@ export class GameUI {
     this.hudRestartBtn?.classList.toggle('is-hidden', !inSession);
     this.hudMenuBtn?.classList.toggle('is-hidden', !inSession);
     this.hudLevelsBtn?.classList.toggle('is-hidden', !inSession);
+    this.capstanDockEl?.classList.toggle('is-hidden', !isPlaying);
 
     if (this.hudPauseBtn) {
       this.hudPauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
@@ -325,6 +340,45 @@ export class GameUI {
         status: 'Settings',
         hint: 'Calibrate audio, ocean guides, and Fresnel beam intensity'
       });
+    }
+  }
+
+  /**
+   * Update the Capstan Control Dock telemetry and button labels.
+   * @param {import('./capstan.js').Capstan | null} capstan
+   */
+  updateCapstanDock(capstan) {
+    if (!this.capstanDockEl) return;
+    if (!capstan) {
+      this.capstanDockEl.classList.add('is-hidden');
+      return;
+    }
+
+    if (this.activeScreen === 'playing') {
+      this.capstanDockEl.classList.remove('is-hidden');
+    }
+
+    if (this.capstanNameEl) this.capstanNameEl.textContent = capstan.label;
+    if (this.capstanModeEl) {
+      this.capstanModeEl.textContent =
+        capstan.nodeMode === 'multi-node'
+          ? `Multi-Node (${capstan.attachmentCount})`
+          : 'Two-Node (2)';
+    }
+    if (this.capstanTensionEl) {
+      const pct = Math.round(capstan.currentTension * 100);
+      this.capstanTensionEl.textContent = `Tension: ${pct}%`;
+    }
+    if (this.capstanRatchetBtn) {
+      this.capstanRatchetBtn.textContent =
+        capstan.ratchetDirection > 0 ? 'Ratchet: CW' : 'Ratchet: CCW';
+    }
+    if (this.capstanChainBtn) {
+      this.capstanChainBtn.textContent =
+        capstan.chainMode === 'haul' ? 'Chain: Haul' : 'Chain: Pay Out';
+    }
+    if (this.capstanLugBtn) {
+      this.capstanLugBtn.textContent = `Lug #${capstan.activeSlot + 1}`;
     }
   }
 
@@ -428,6 +482,14 @@ export class GameUI {
       this.settings = { ...DEFAULT_SETTINGS };
       this._commitSettingChange();
     });
+
+    // Capstan Control Dock actions
+    this.capstanCcwBtn?.addEventListener('click', () => this.onCapstanAction?.('rotate-ccw'));
+    this.capstanCwBtn?.addEventListener('click', () => this.onCapstanAction?.('rotate-cw'));
+    this.capstanRatchetBtn?.addEventListener('click', () => this.onCapstanAction?.('toggle-ratchet'));
+    this.capstanChainBtn?.addEventListener('click', () => this.onCapstanAction?.('toggle-chain'));
+    this.capstanLugBtn?.addEventListener('click', () => this.onCapstanAction?.('cycle-lug'));
+    this.capstanNextBtn?.addEventListener('click', () => this.onCapstanAction?.('next-node'));
   }
 
   _renderLevelCards() {

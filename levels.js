@@ -84,14 +84,35 @@ export const LEVELS = [
     capstans: [
       {
         id: 'capstan-train',
-        x: 530,
-        y: 360,
+        label: 'Node A1',
+        x: 525,
+        y: 355,
         radius: 30,
-        angle: -0.35,
-        spinSpeed: 0.3,
+        angle: -0.25,
+        spinSpeed: 0,
+        nodeMode: 'two-node',
+        attachmentCount: 2,
+        ratchetDirection: 1,
+        chainMode: 'haul',
         beamSpread: 0.16,
         beamRange: 340,
         prismColor: '#5eead4'
+      },
+      {
+        id: 'capstan-relay',
+        label: 'Node A2',
+        x: 375,
+        y: 472,
+        radius: 26,
+        angle: -0.55,
+        spinSpeed: 0,
+        nodeMode: 'two-node',
+        attachmentCount: 2,
+        ratchetDirection: 1,
+        chainMode: 'haul',
+        beamSpread: 0.15,
+        beamRange: 270,
+        prismColor: '#f6c95d'
       }
     ],
 
@@ -114,16 +135,19 @@ export const LEVELS = [
 
     chains: [
       {
-        from: { type: 'capstan', id: 'capstan-train' },
+        from: { type: 'capstan', id: 'capstan-train', slot: 0 },
         to: { type: 'bargeStern', id: 'barge-cadet' },
-        sag: 16,
-        tension: 0.85
+        sag: 16
+      },
+      {
+        from: { type: 'capstan', id: 'capstan-relay', slot: 0 },
+        to: { type: 'capstan', id: 'capstan-train', slot: 1 },
+        sag: 20
       },
       {
         from: { type: 'bargeBow', id: 'barge-cadet' },
         to: { type: 'point', x: 856, y: 273 },
-        sag: 22,
-        tension: 0.65
+        sag: 22
       }
     ],
 
@@ -223,22 +247,32 @@ export const LEVELS = [
     capstans: [
       {
         id: 'capstan-north',
+        label: 'Node B1',
         x: 472,
         y: 235,
         radius: 28,
         angle: 0.25,
-        spinSpeed: 0.36,
+        spinSpeed: 0,
+        nodeMode: 'two-node',
+        attachmentCount: 2,
+        ratchetDirection: 1,
+        chainMode: 'haul',
         beamSpread: 0.15,
         beamRange: 320,
         prismColor: '#5eead4'
       },
       {
         id: 'capstan-south',
+        label: 'Node B2',
         x: 528,
         y: 515,
         radius: 28,
         angle: -0.65,
-        spinSpeed: -0.3,
+        spinSpeed: 0,
+        nodeMode: 'two-node',
+        attachmentCount: 2,
+        ratchetDirection: -1,
+        chainMode: 'haul',
         beamSpread: 0.16,
         beamRange: 330,
         prismColor: '#f6c95d'
@@ -267,22 +301,19 @@ export const LEVELS = [
 
     chains: [
       {
-        from: { type: 'capstan', id: 'capstan-north' },
+        from: { type: 'capstan', id: 'capstan-north', slot: 0 },
         to: { type: 'bargeStern', id: 'barge-nav' },
-        sag: 20,
-        tension: 0.78
+        sag: 20
       },
       {
-        from: { type: 'capstan', id: 'capstan-south' },
+        from: { type: 'capstan', id: 'capstan-south', slot: 0 },
         to: { type: 'bargeStern', id: 'barge-nav' },
-        sag: 24,
-        tension: 0.7
+        sag: 24
       },
       {
         from: { type: 'bargeBow', id: 'barge-nav' },
         to: { type: 'point', x: 858, y: 243 },
-        sag: 24,
-        tension: 0.62
+        sag: 24
       }
     ],
 
@@ -399,25 +430,51 @@ export const LEVELS = [
     capstans: [
       {
         id: 'capstan-dual-a',
+        label: 'Node C1',
         x: 525,
         y: 350,
         radius: 30,
         angle: -0.45,
-        spinSpeed: 0.35,
+        spinSpeed: 0,
+        nodeMode: 'multi-node',
+        attachmentCount: 3,
+        ratchetDirection: 1,
+        chainMode: 'haul',
         beamSpread: 0.16,
         beamRange: 340,
         prismColor: '#5eead4'
       },
       {
         id: 'capstan-dual-b',
+        label: 'Node C2',
         x: 362,
         y: 486,
         radius: 26,
         angle: -0.78,
-        spinSpeed: -0.26,
+        spinSpeed: 0,
+        nodeMode: 'multi-node',
+        attachmentCount: 3,
+        ratchetDirection: -1,
+        chainMode: 'haul',
         beamSpread: 0.15,
         beamRange: 280,
         prismColor: '#f6c95d'
+      },
+      {
+        id: 'capstan-dual-c',
+        label: 'Node C3',
+        x: 425,
+        y: 195,
+        radius: 26,
+        angle: 0.35,
+        spinSpeed: 0,
+        nodeMode: 'multi-node',
+        attachmentCount: 3,
+        ratchetDirection: 1,
+        chainMode: 'haul',
+        beamSpread: 0.15,
+        beamRange: 290,
+        prismColor: '#5eead4'
       }
     ],
 
@@ -452,28 +509,29 @@ export const LEVELS = [
 
     chains: [
       {
-        from: { type: 'capstan', id: 'capstan-dual-a' },
+        from: { type: 'capstan', id: 'capstan-dual-a', slot: 0 },
         to: { type: 'bargeBow', id: 'barge-alpha' },
-        sag: 18,
-        tension: 0.85
+        sag: 18
+      },
+      {
+        from: { type: 'capstan', id: 'capstan-dual-c', slot: 1 },
+        to: { type: 'bargeStern', id: 'barge-alpha' },
+        sag: 22
       },
       {
         from: { type: 'bargeStern', id: 'barge-alpha' },
         to: { type: 'buoy', id: 'buoy-dual' },
-        sag: 26,
-        tension: 0.55
+        sag: 26
       },
       {
-        from: { type: 'capstan', id: 'capstan-dual-b' },
+        from: { type: 'capstan', id: 'capstan-dual-b', slot: 0 },
         to: { type: 'bargeBow', id: 'barge-beta' },
-        sag: 22,
-        tension: 0.72
+        sag: 22
       },
       {
         from: { type: 'bargeStern', id: 'barge-beta' },
         to: { type: 'point', x: 842, y: 495 },
-        sag: 28,
-        tension: 0.45
+        sag: 28
       }
     ],
 
@@ -586,24 +644,50 @@ export const LEVELS = [
     capstans: [
       {
         id: 'capstan-storm-1',
+        label: 'Node D1',
         x: 425,
         y: 270,
         radius: 28,
         angle: 0.3,
-        spinSpeed: 0.45,
+        spinSpeed: 0,
+        nodeMode: 'multi-node',
+        attachmentCount: 4,
+        ratchetDirection: 1,
+        chainMode: 'haul',
         beamSpread: 0.17,
         beamRange: 360,
         prismColor: '#f6c95d'
       },
       {
         id: 'capstan-storm-2',
+        label: 'Node D2',
         x: 615,
         y: 475,
         radius: 29,
         angle: -0.9,
-        spinSpeed: -0.38,
+        spinSpeed: 0,
+        nodeMode: 'multi-node',
+        attachmentCount: 4,
+        ratchetDirection: -1,
+        chainMode: 'haul',
         beamSpread: 0.17,
         beamRange: 350,
+        prismColor: '#5eead4'
+      },
+      {
+        id: 'capstan-storm-3',
+        label: 'Node D3',
+        x: 345,
+        y: 455,
+        radius: 26,
+        angle: -0.2,
+        spinSpeed: 0,
+        nodeMode: 'multi-node',
+        attachmentCount: 4,
+        ratchetDirection: 1,
+        chainMode: 'payout',
+        beamSpread: 0.16,
+        beamRange: 310,
         prismColor: '#5eead4'
       }
     ],
@@ -642,28 +726,29 @@ export const LEVELS = [
 
     chains: [
       {
-        from: { type: 'capstan', id: 'capstan-storm-1' },
+        from: { type: 'capstan', id: 'capstan-storm-1', slot: 0 },
         to: { type: 'bargeStern', id: 'barge-storm-a' },
-        sag: 22,
-        tension: 0.78
+        sag: 22
       },
       {
         from: { type: 'bargeBow', id: 'barge-storm-a' },
         to: { type: 'buoy', id: 'buoy-fog-1' },
-        sag: 24,
-        tension: 0.62
+        sag: 24
       },
       {
-        from: { type: 'capstan', id: 'capstan-storm-2' },
+        from: { type: 'capstan', id: 'capstan-storm-3', slot: 0 },
+        to: { type: 'bargeStern', id: 'barge-storm-b' },
+        sag: 20
+      },
+      {
+        from: { type: 'capstan', id: 'capstan-storm-2', slot: 0 },
         to: { type: 'bargeBow', id: 'barge-storm-b' },
-        sag: 18,
-        tension: 0.82
+        sag: 18
       },
       {
-        from: { type: 'capstan', id: 'capstan-storm-2' },
+        from: { type: 'capstan', id: 'capstan-storm-2', slot: 2 },
         to: { type: 'buoy', id: 'buoy-fog-2' },
-        sag: 28,
-        tension: 0.5
+        sag: 28
       }
     ],
 
@@ -776,33 +861,48 @@ export const LEVELS = [
     capstans: [
       {
         id: 'capstan-west',
+        label: 'Node E1',
         x: 310,
         y: 465,
         radius: 26,
         angle: -0.35,
-        spinSpeed: 0.44,
+        spinSpeed: 0,
+        nodeMode: 'multi-node',
+        attachmentCount: 4,
+        ratchetDirection: 1,
+        chainMode: 'haul',
         beamSpread: 0.15,
         beamRange: 300,
         prismColor: '#f6c95d'
       },
       {
         id: 'capstan-center',
+        label: 'Node E2',
         x: 545,
         y: 315,
         radius: 30,
         angle: 0.55,
-        spinSpeed: -0.38,
+        spinSpeed: 0,
+        nodeMode: 'multi-node',
+        attachmentCount: 4,
+        ratchetDirection: -1,
+        chainMode: 'haul',
         beamSpread: 0.16,
         beamRange: 350,
         prismColor: '#5eead4'
       },
       {
         id: 'capstan-east',
+        label: 'Node E3',
         x: 695,
         y: 515,
         radius: 27,
         angle: -1.1,
-        spinSpeed: 0.34,
+        spinSpeed: 0,
+        nodeMode: 'multi-node',
+        attachmentCount: 4,
+        ratchetDirection: 1,
+        chainMode: 'haul',
         beamSpread: 0.15,
         beamRange: 300,
         prismColor: '#5eead4'
@@ -843,34 +943,29 @@ export const LEVELS = [
 
     chains: [
       {
-        from: { type: 'capstan', id: 'capstan-west' },
+        from: { type: 'capstan', id: 'capstan-west', slot: 0 },
         to: { type: 'bargeStern', id: 'barge-prism' },
-        sag: 20,
-        tension: 0.78
+        sag: 20
       },
       {
         from: { type: 'bargeBow', id: 'barge-prism' },
-        to: { type: 'capstan', id: 'capstan-east' },
-        sag: 18,
-        tension: 0.85
+        to: { type: 'capstan', id: 'capstan-east', slot: 2 },
+        sag: 18
       },
       {
-        from: { type: 'capstan', id: 'capstan-center' },
+        from: { type: 'capstan', id: 'capstan-center', slot: 0 },
         to: { type: 'bargeStern', id: 'barge-titan' },
-        sag: 22,
-        tension: 0.74
+        sag: 22
       },
       {
-        from: { type: 'capstan', id: 'capstan-center' },
+        from: { type: 'capstan', id: 'capstan-center', slot: 3 },
         to: { type: 'buoy', id: 'buoy-outer-1' },
-        sag: 26,
-        tension: 0.52
+        sag: 26
       },
       {
-        from: { type: 'capstan', id: 'capstan-east' },
+        from: { type: 'capstan', id: 'capstan-east', slot: 0 },
         to: { type: 'buoy', id: 'buoy-outer-2' },
-        sag: 24,
-        tension: 0.56
+        sag: 24
       }
     ],
 

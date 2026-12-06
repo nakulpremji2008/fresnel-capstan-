@@ -351,30 +351,153 @@ export function pointInRect(point, rect) {
   );
 }
 
+/**
+ * Resolve world coordinates for a chain endpoint reference.
+ * Supports capstan attachment lugs, barge bow/stern cleats, buoys, and fixed points.
+ * @param {object} ref
+ * @param {Map<string, GameObject>} entityMap
+ * @returns {{ x: number, y: number } | null}
+ */
+export function resolveChainEndpoint(ref, entityMap) {
+  if (!ref) return null;
+  if (ref.type === 'point') return { x: ref.x, y: ref.y };
+  const entity = entityMap.get(ref.id);
+  if (!entity) return null;
+
+  if (ref.type === 'capstan') {
+    return typeof entity.getAttachmentPoint === 'function'
+      ? entity.getAttachmentPoint(ref.slot ?? 0)
+      : { x: entity.x, y: entity.y };
+  }
+  if (ref.type === 'buoy') return { x: entity.x, y: entity.y };
+  if (ref.type === 'bargeBow') return entity.getBowPoint();
+  if (ref.type === 'bargeStern') return entity.getSternPoint();
+  return null;
+}
+
+/**
+ * Pure chain tension and pulling force calculation.
+ * @param {number} currentLength
+ * @param {number} restLength
+ * @param {number} [stiffness=3.6]
+ * @param {number} [elasticSpan=110]
+ * @returns {{ extension: number, tension: number, force: number }}
+ */
+export function computeChainTension(currentLength, restLength, stiffness = 3.6, elasticSpan = 110) {
+  const extension = Math.max(0, currentLength - restLength);
+  const tension = Math.min(1, extension / Math.max(1, elasticSpan));
+  const force = Math.min(260, extension * stiffness);
+  return { extension, tension, force };
+}
+
 export class PhysicsWorld {
   constructor() {
-    this.linearDamping = 2.4;
-    this.angularDamping = 3.2;
+    this.linearDamping = 2.6;
+    this.angularDamping = 3.4;
     this.lastCollisions = [];
   }
 
   /**
-   * Advance physics kinematics and run collision detection for the active level.
+   * Initialize rest lengths and telemetry on level chains.
+   * @param {Array<object>} chains
+   * @param {Map<string, GameObject>} entityMap
+   */
+  initializeChains(chains = [], entityMap) {
+    for (const chain of chains) {
+      const p1 = resolveChainEndpoint(chain.from, entityMap);
+      const p2 = resolveChainEndpoint(chain.to, entityMap);
+      const dist = p1 && p2 ? Math.hypot(p2.x - p1.x, p2.y - p1.y) : 160;
+      if (typeof chain.restLength !== 'number') {
+        chain.restLength = dist * 1.03;
+      }
+      chain.minLength = chain.minLength ?? 52;
+      chain.maxLength = chain.maxLength ?? Math.max(480, dist * 2.1);
+      chain.stiffness = chain.stiffness ?? 3.6;
+      chain.tension = chain.tension ?? 0;
+      chain.forceMagnitude = 0;
+    }
+  }
+
+  /**
+   * Validate whether a capstan node can be repositioned to (x, y).
+   * @param {number} x
+   * @param {number} y
+   * @param {number} radius
+   * @param {object} state
+   * @param {string} [ignoreId]
+   * @returns {boolean}
+   */
+  canPlaceCapstan(x, y, radius, state, ignoreId = '') {
+    const { level, capstans = [], barges = [], rocks = [] } = state;
+    const worldW = level.worldSize?.width ?? 1200;
+    const worldH = level.worldSize?.height ?? 720;
+    const margin = radius * 1.4;
+
+    if (x < margin || x > worldW - margin || y < margin || y > worldH - margin) {
+      return false;
+    }
+
+    const probe = { x, y, radius: radius * 1.38 };
+
+    // Avoid overlapping headland or harbor shore
+    if (level.landmasses) {
+      for (const name of ['headland', 'harborShore']) {
+        const poly = level.landmasses[name];
+        if (poly && circleVsPolygon(probe, poly)) return false;
+      }
+    }
+
+    // Avoid overlapping coastal rocks
+    for (const rock of rocks) {
+      if (circleVsCircle(probe, rock.getCollider())) return false;
+    }
+
+    // Avoid overlapping other capstans
+    for (const other of capstans) {
+      if (other.id === ignoreId) continue;
+      if (circleVsCircle(probe, other.getCollider())) return false;
+    }
+
+    // Avoid placing directly inside a barge hull
+    for (const barge of barges) {
+      if (obbVsCircle(barge.getCollider(), probe)) return false;
+    }
+
+    return true;
+  }
+
+  /**
+   * Advance chain tension, pulling forces, kinematics, and collision detection.
    * @param {number} dt
    * @param {object} state
-   * @param {object} state.level
-   * @param {Array<GameObject>} state.capstans
-   * @param {Array<GameObject>} state.barges
-   * @param {Array<RockObstacle>} [state.rocks]
-   * @param {Array<AnchorBuoy>} [state.buoys]
    * @returns {Array<object>} Detected collision events
    */
   step(dt, state) {
     if (!state || !state.level || dt <= 0) return [];
 
-    const { level, capstans = [], barges = [], rocks = [], buoys = [] } = state;
+    const {
+      level,
+      capstans = [],
+      barges = [],
+      rocks = [],
+      buoys = [],
+      entityMap = null
+    } = state;
 
-    // 1. Apply delta-time water damping to dynamic barges
+    // Reset per-frame capstan force/tension telemetry
+    for (const capstan of capstans) {
+      capstan.colliding = false;
+      capstan.currentTension = 0;
+      capstan.pullingForce = 0;
+      capstan.update(dt);
+    }
+
+    // 1. Compute chain tension & apply pulling forces to attached barges
+    if (entityMap && Array.isArray(level.chains)) {
+      this._applyChainPullForces(dt, level.chains, entityMap);
+    }
+
+    // 2. Apply delta-time water damping and integrate barge kinematics
     const linearDecay = Math.exp(-this.linearDamping * dt);
     const angularDecay = Math.exp(-this.angularDamping * dt);
 
@@ -386,18 +509,105 @@ export class PhysicsWorld {
       barge.update(dt);
     }
 
-    for (const capstan of capstans) {
-      capstan.colliding = false;
-      capstan.update(dt);
-    }
-
     for (const buoy of buoys) {
       buoy.update(dt);
     }
 
-    // 2. Run collision detection framework
+    // 3. Detect & resolve collisions cleanly
     this.lastCollisions = this.detectCollisions({ level, capstans, barges, rocks, buoys });
+    this._resolveCollisions(this.lastCollisions);
     return this.lastCollisions;
+  }
+
+  /**
+   * @param {number} dt
+   * @param {Array<object>} chains
+   * @param {Map<string, GameObject>} entityMap
+   */
+  _applyChainPullForces(dt, chains, entityMap) {
+    for (const chain of chains) {
+      const p1 = resolveChainEndpoint(chain.from, entityMap);
+      const p2 = resolveChainEndpoint(chain.to, entityMap);
+      if (!p1 || !p2) continue;
+
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const dist = Math.hypot(dx, dy) || 0.0001;
+      const restLength = typeof chain.restLength === 'number' ? chain.restLength : dist;
+
+      const { tension, force } = computeChainTension(dist, restLength, chain.stiffness ?? 3.6);
+      chain.tension = tension;
+      chain.forceMagnitude = force;
+
+      // Update capstan tension/force telemetry
+      for (const ref of [chain.from, chain.to]) {
+        if (ref?.type === 'capstan') {
+          const cap = entityMap.get(ref.id);
+          if (cap) {
+            cap.currentTension = Math.max(cap.currentTension, tension);
+            cap.pullingForce += force;
+          }
+        }
+      }
+
+      if (force <= 0.01) continue;
+
+      // Apply pulling force to any attached barge endpoint
+      const applyToRef = (bargeRef, bargePt, anchorPt) => {
+        if (bargeRef?.type !== 'bargeBow' && bargeRef?.type !== 'bargeStern') return;
+        const barge = entityMap.get(bargeRef.id);
+        if (!barge) return;
+
+        const pullDx = anchorPt.x - bargePt.x;
+        const pullDy = anchorPt.y - bargePt.y;
+        const pullLen = Math.hypot(pullDx, pullDy) || 0.0001;
+        const ux = pullDx / pullLen;
+        const uy = pullDy / pullLen;
+
+        barge.vx += ux * force * dt;
+        barge.vy += uy * force * dt;
+
+        // Yaw torque around barge center
+        const rx = bargePt.x - barge.x;
+        const ry = bargePt.y - barge.y;
+        const torque = (rx * uy - ry * ux) * force * 0.0022;
+        barge.angularVelocity += torque * dt;
+      };
+
+      applyToRef(chain.from, p1, p2);
+      applyToRef(chain.to, p2, p1);
+    }
+  }
+
+  /**
+   * Soft physical separation for colliding barges so hulls do not tunnel through rocks/land/capstans.
+   * @param {Array<object>} collisions
+   */
+  _resolveCollisions(collisions) {
+    for (const c of collisions) {
+      if (c.type === 'barge-rock' || c.type === 'barge-capstan') {
+        c.a.x -= c.nx * c.penetration * 0.7;
+        c.a.y -= c.ny * c.penetration * 0.7;
+        const vn = c.a.vx * c.nx + c.a.vy * c.ny;
+        if (vn > 0) {
+          c.a.vx -= c.nx * vn * 1.15;
+          c.a.vy -= c.ny * vn * 1.15;
+        }
+      } else if (c.type === 'barge-land') {
+        c.a.x += c.nx * c.penetration * 0.7;
+        c.a.y += c.ny * c.penetration * 0.7;
+        const vn = c.a.vx * c.nx + c.a.vy * c.ny;
+        if (vn < 0) {
+          c.a.vx -= c.nx * vn * 1.15;
+          c.a.vy -= c.ny * vn * 1.15;
+        }
+      } else if (c.type === 'barge-barge') {
+        c.a.x -= c.nx * c.penetration * 0.45;
+        c.a.y -= c.ny * c.penetration * 0.45;
+        c.b.x += c.nx * c.penetration * 0.45;
+        c.b.y += c.ny * c.penetration * 0.45;
+      }
+    }
   }
 
   /**
@@ -412,7 +622,6 @@ export class PhysicsWorld {
       const barge = barges[i];
       const bargeOBB = barge.getCollider();
 
-      // Barge vs Capstans
       for (const capstan of capstans) {
         const hit = obbVsCircle(bargeOBB, capstan.getCollider());
         if (hit) {
@@ -422,7 +631,6 @@ export class PhysicsWorld {
         }
       }
 
-      // Barge vs Coastal Rocks
       for (const rock of rocks) {
         const hit = obbVsCircle(bargeOBB, rock.getCollider());
         if (hit) {
@@ -431,7 +639,6 @@ export class PhysicsWorld {
         }
       }
 
-      // Barge vs Anchor Buoys
       for (const buoy of buoys) {
         const hit = obbVsCircle(bargeOBB, buoy.getCollider());
         if (hit) {
@@ -439,7 +646,6 @@ export class PhysicsWorld {
         }
       }
 
-      // Barge vs Landmasses (headland, breakwater, harbor shore)
       const hullCircle = { x: barge.x, y: barge.y, radius: Math.min(barge.width, barge.length) * 0.45 };
       const polygons = level.landmasses ? Object.entries(level.landmasses) : [];
       for (const [landName, poly] of polygons) {
@@ -450,7 +656,6 @@ export class PhysicsWorld {
         }
       }
 
-      // Barge vs Barge
       for (let j = i + 1; j < barges.length; j++) {
         const other = barges[j];
         const hit = circleVsCircle(
@@ -464,7 +669,6 @@ export class PhysicsWorld {
         }
       }
 
-      // Berth arrival detection
       if (level.harbor?.berthZone && pointInRect(barge, level.harbor.berthZone)) {
         events.push({ type: 'barge-in-berth', a: barge, berth: level.harbor.berthZone });
       }

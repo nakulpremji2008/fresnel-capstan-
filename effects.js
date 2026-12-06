@@ -77,6 +77,30 @@ export class SoundManager {
     this._tone({ freq: 185, endFreq: 130, duration: 0.11, gain: 0.045, type: 'sawtooth' });
   }
 
+  /**
+   * Play a crisp brass ratchet tooth click during valid rotation.
+   */
+  playRatchetClick() {
+    if (!this.enabled) return;
+    this._tone({ freq: 920, endFreq: 540, duration: 0.032, gain: 0.038, type: 'triangle' });
+  }
+
+  /**
+   * Play a metallic pawl-lock clink when attempting reverse rotation.
+   */
+  playRatchetBlocked() {
+    if (!this.enabled) return;
+    this._tone({ freq: 210, endFreq: 145, duration: 0.075, gain: 0.042, type: 'square' });
+  }
+
+  /**
+   * Play a subtle caisson placement thud when repositioning a capstan node.
+   */
+  playNodeMove() {
+    if (!this.enabled) return;
+    this._tone({ freq: 240, endFreq: 120, duration: 0.09, gain: 0.045, type: 'sine' });
+  }
+
   _ensureContext() {
     if (this.ctx || typeof window === 'undefined') return this.ctx;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -501,7 +525,8 @@ export class EffectsLayer {
   renderAnchorChains(ctx, chainSegments = []) {
     for (let idx = 0; idx < chainSegments.length; idx++) {
       const seg = chainSegments[idx];
-      const { p1, p2, sag = 20, tension = 0.6 } = seg;
+      const { p1, p2, sag = 20 } = seg;
+      const tension = Math.max(0, Math.min(1, seg.tension ?? 0));
 
       const midX = (p1.x + p2.x) * 0.5;
       const midY =
@@ -524,6 +549,18 @@ export class EffectsLayer {
       const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
       const linkStep = 10.5;
       const count = Math.max(4, Math.floor(dist / linkStep));
+      const linkStroke =
+        tension > 0.72
+          ? '#fb7185'
+          : tension > 0.32
+            ? '#f6c95d'
+            : '#94a3b8';
+      const linkFill =
+        tension > 0.72
+          ? '#fecdd3'
+          : tension > 0.32
+            ? '#fde68a'
+            : '#cbd5e1';
 
       ctx.save();
       for (let i = 0; i <= count; i++) {
@@ -544,17 +581,17 @@ export class EffectsLayer {
           // Flat-lying oval iron link
           ctx.beginPath();
           ctx.ellipse(0, 0, 5.2, 2.9, 0, 0, Math.PI * 2);
-          ctx.strokeStyle = '#94a3b8';
+          ctx.strokeStyle = linkStroke;
           ctx.lineWidth = 2;
           ctx.stroke();
-          ctx.strokeStyle = '#334155';
+          ctx.strokeStyle = '#1e293b';
           ctx.lineWidth = 0.8;
           ctx.stroke();
         } else {
           // Edge-on interlocking link
           ctx.beginPath();
           ctx.roundRect(-4.2, -1.3, 8.4, 2.6, 1.2);
-          ctx.fillStyle = '#cbd5e1';
+          ctx.fillStyle = linkFill;
           ctx.fill();
           ctx.strokeStyle = '#1e293b';
           ctx.lineWidth = 0.8;
@@ -562,6 +599,33 @@ export class EffectsLayer {
         }
         ctx.restore();
       }
+
+      // Direction indicator chevron at midpoint when attached to a capstan
+      if (seg.chainMode) {
+        const inv = 0.5;
+        const mx = inv * inv * p1.x + 2 * inv * 0.5 * midX + 0.25 * p2.x;
+        const my = inv * inv * p1.y + 2 * inv * 0.5 * midY + 0.25 * p2.y;
+        const dirAngle = Math.atan2(p2.y - p1.y, p2.x - p1.x) + (seg.chainMode === 'haul' ? Math.PI : 0);
+
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(dirAngle);
+        ctx.beginPath();
+        ctx.arc(0, 0, 8, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(7, 17, 26, 0.82)';
+        ctx.fill();
+        ctx.strokeStyle = seg.chainMode === 'haul' ? '#5eead4' : '#f6c95d';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(-3, -3.5);
+        ctx.lineTo(3, 0);
+        ctx.lineTo(-3, 3.5);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.restore();
     }
   }
