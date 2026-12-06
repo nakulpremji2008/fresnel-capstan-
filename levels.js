@@ -11,6 +11,18 @@ export const LEVELS = [
     difficulty: 'Easy',
     description: 'Engage the ratchet, link the anchor chain, and haul a heavy barge against shifting currents.',
     tutorialEnabled: true,
+    hudConfig: {
+      theme: 'training',
+      accentColor: '#38bdf8',
+      timerMode: 'elapsed',
+      timerLabel: 'Training Pace',
+      parTime: 90,
+      showFog: true,
+      showWind: false,
+      showEnergy: false,
+      showCapacity: false,
+      objectiveLabel: 'Dock MV HARBOR inside BERTH 01'
+    },
     worldSize: { width: 1200, height: 720 },
     weather: { waveAmp: 1.0, fogAlpha: 0 },
     fog: {
@@ -207,6 +219,18 @@ export const LEVELS = [
     difficulty: 'Normal',
     description: 'Leapfrog multi-node capstans across strong shifting currents before the fog deadline.',
     fogDeadline: 95,
+    hudConfig: {
+      theme: 'fog-deadline',
+      accentColor: '#f6c95d',
+      timerMode: 'countdown',
+      timerLabel: 'Fog Deadline',
+      parTime: 95,
+      showFog: true,
+      showWind: false,
+      showEnergy: false,
+      showCapacity: false,
+      objectiveLabel: 'Dock MV KESTREL at BERTH 02 before fog closes'
+    },
     worldSize: { width: 1200, height: 720 },
     weather: { waveAmp: 1.22, fogAlpha: 0.06 },
     fog: {
@@ -439,6 +463,18 @@ export const LEVELS = [
     sharedCapacity: {
       maxLoad: 100,
       minScale: 0.25
+    },
+    hudConfig: {
+      theme: 'dual-ops',
+      accentColor: '#5eead4',
+      timerMode: 'elapsed',
+      timerLabel: 'Dispatch Pace',
+      parTime: 130,
+      showFog: true,
+      showWind: false,
+      showEnergy: false,
+      showCapacity: true,
+      objectiveLabel: 'Moor MV FERRUM & MV SILTWIND to assigned docks'
     },
     worldSize: { width: 1200, height: 720 },
     weather: { waveAmp: 1.25, fogAlpha: 0.08 },
@@ -710,6 +746,18 @@ export const LEVELS = [
     description: 'Steer one heavy barge past drifting storm debris, veering gales, and blinding fog before time runs out.',
     timeLimit: 115,
     deadlineLabel: 'Storm Window',
+    hudConfig: {
+      theme: 'storm',
+      accentColor: '#f59e0b',
+      timerMode: 'countdown',
+      timerLabel: 'Storm Window',
+      parTime: 115,
+      showFog: true,
+      showWind: true,
+      showEnergy: false,
+      showCapacity: false,
+      objectiveLabel: 'Guide MV TEMPEST through storm hazards to BERTH 04'
+    },
     worldSize: { width: 1200, height: 720 },
     weather: { waveAmp: 1.95, fogAlpha: 0.2 },
     storm: {
@@ -1015,6 +1063,18 @@ export const LEVELS = [
     sharedCapacity: {
       maxLoad: 110,
       minScale: 0.22
+    },
+    hudConfig: {
+      theme: 'master',
+      accentColor: '#fbbf24',
+      timerMode: 'countdown',
+      timerLabel: 'Master Timer',
+      parTime: 150,
+      showFog: true,
+      showWind: false,
+      showEnergy: true,
+      showCapacity: true,
+      objectiveLabel: 'Moor all 3 barges within time & operating energy limits'
     },
     worldSize: { width: 1200, height: 720 },
     weather: { waveAmp: 1.65, fogAlpha: 0.2 },

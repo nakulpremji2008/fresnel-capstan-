@@ -113,6 +113,58 @@ body {
   border-color: rgba(94, 234, 212, 0.45);
 }
 
+.hud-pill--level {
+  color: var(--hud-accent, var(--accent-beam));
+  border-color: rgba(246, 201, 93, 0.45);
+  font-weight: 700;
+}
+
+.hud-pill--score {
+  color: #fde047;
+  border-color: rgba(253, 224, 71, 0.48);
+  font-weight: 700;
+}
+
+.hud-bar[data-hud-theme="storm"] {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.hud-bar[data-hud-theme="master"] {
+  border-color: rgba(251, 191, 36, 0.52);
+}
+
+.complete-stars {
+  font-size: 1.7rem;
+  letter-spacing: 0.25rem;
+  color: #fde047;
+  text-shadow: 0 0 14px rgba(253, 224, 71, 0.5);
+  margin: 0.2rem 0 0.35rem;
+}
+
+.score-breakdown {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem 0.6rem;
+  margin-bottom: 0.9rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(124, 198, 226, 0.22);
+  background: rgba(11, 27, 41, 0.72);
+  font-size: 0.76rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text-muted);
+}
+
+.score-breakdown strong {
+  color: var(--text-primary);
+}
+
+.level-stars-badge {
+  color: #fde047;
+  letter-spacing: 0.08em;
+  font-size: 0.78rem;
+}
+
 .menu-kicker--danger {
   color: #fb7185;
 }
@@ -895,7 +947,7 @@ body {
   position: absolute;
   top: 0.65rem;
   right: 0.65rem;
-  width: min(260px, calc(100% - 1.3rem));
+  width: min(290px, calc(100% - 1.3rem));
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -907,6 +959,25 @@ body {
   border: 1px solid rgba(124, 198, 226, 0.28);
   pointer-events: none;
   z-index: 3;
+}
+
+.objective-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.28rem;
+  border-bottom: 1px solid rgba(124, 198, 226, 0.18);
+  font-size: 0.7rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--accent-beam);
+  font-weight: 700;
+}
+
+.objective-summary-sub {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  margin-bottom: 0.15rem;
 }
 
 .barge-prog-row {

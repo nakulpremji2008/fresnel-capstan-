@@ -15,10 +15,13 @@
       </div>
 
       <div class="hud-meta">
-        <span id="hud-level" class="hud-pill">Level 1: Basic Capstan Training</span>
+        <span id="hud-level" class="hud-pill hud-pill--level">Level 1</span>
+        <span id="hud-level-name" class="hud-pill">Basic Capstan Training</span>
+        <span id="hud-timer" class="hud-pill is-hidden">Time: 0:00</span>
         <span id="hud-current" class="hud-pill">Tide: Steady</span>
-        <span id="hud-fog" class="hud-pill">Fog: Clear Skies</span>
+        <span id="hud-fog" class="hud-pill">Visibility: 100%</span>
         <span id="hud-energy" class="hud-pill hud-pill--energy is-hidden">Energy: 100%</span>
+        <span id="hud-score" class="hud-pill hud-pill--score is-hidden">Score: 0</span>
         <span id="hud-status" class="hud-pill hud-pill--active">Main Menu</span>
         <button
           id="btn-hud-complete"
@@ -244,9 +247,11 @@
             </div>
             <p id="complete-kicker" class="menu-kicker">SECTOR SECURED</p>
             <h2 id="complete-title" class="panel-title">Level Completed</h2>
+            <div id="complete-stars" class="complete-stars" aria-label="Star rating">★★★</div>
             <p id="complete-subtitle" class="menu-subtitle">
               Next harbor sector unlocked.
             </p>
+            <div id="complete-score-breakdown" class="score-breakdown is-hidden"></div>
             <div class="menu-actions">
               <button
                 id="btn-complete-next"
@@ -510,6 +515,7 @@
           <div class="capstan-dock-info">
             <span id="capstan-node-name" class="dock-badge dock-badge--node">NODE A1</span>
             <span id="capstan-node-mode" class="dock-badge">Two-Node</span>
+            <span id="capstan-status" class="dock-badge">RATCHET ON</span>
             <span id="capstan-tension" class="dock-badge dock-badge--tension">Tension: 0%</span>
             <span id="capstan-force" class="dock-badge">Force: 100%</span>
             <span id="capstan-capacity" class="dock-badge is-hidden">Cap: 100%</span>

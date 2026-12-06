@@ -11,11 +11,12 @@ import {
   getAllBerths,
   getAssignedBerth,
   areAllBargesDocked,
+  sampleOceanCurrentAt,
   sampleStormWind
 } from './physics.js';
 import { LEVELS, getLevel } from './levels.js';
 import { Controls } from './controls.js';
-import { GameUI } from './ui.js';
+import { GameUI, calculateLevelScore } from './ui.js';
 import { Capstan } from './capstan.js';
 import { Barge } from './barge.js';
 import { EffectsLayer, SoundManager } from './effects.js';
@@ -110,6 +111,9 @@ export class Game {
     this.fogTimeRemaining = null;
     this.energyLimit = null;
     this.energyRemaining = null;
+    this.collisionsCount = 0;
+    this.overloadSeconds = 0;
+    this.liveScore = 0;
     this.tutorial = {
       active: false,
       dismissed: false,
@@ -262,6 +266,9 @@ export class Game {
     this.fogTimeRemaining = rawLimit;
     this.energyLimit = typeof this.level.energyLimit === 'number' ? this.level.energyLimit : null;
     this.energyRemaining = this.energyLimit;
+    this.collisionsCount = 0;
+    this.overloadSeconds = 0;
+    this.liveScore = 0;
     this._collisionAudioCooldown = 0;
     this.effects.stopFinalVictoryAnimation();
     this.collisions = [];
@@ -329,20 +336,9 @@ export class Game {
     this.selectCapstan(initialCapstan);
     this._syncTutorialUI();
 
-    const deadlineLabel = this.level.deadlineLabel ?? 'Fog Deadline';
-    const initialWind = sampleStormWind(this.level.wind, 0);
-    this.ui.setFogSeverity('normal');
+    this.ui.applyHudConfig(this.level);
     this.ui.updateEnergy(this.energyRemaining, this.energyLimit);
-    this.ui.setStatus({
-      level: `Level ${this.level.number ?? '1'}: ${this.level.name}`,
-      current: initialWind.enabled
-        ? `Surge + Wind ${initialWind.compass} ${Math.round(initialWind.speed)}kt`
-        : `Tide: ${this.level.currentSummary ?? 'Steady'}`,
-      fog:
-        this.fogTimeRemaining !== null
-          ? `${deadlineLabel}: ${this._formatCountdown(this.fogTimeRemaining)}`
-          : `Fog: ${this.level.fog?.summary ?? 'Clear Skies'}`
-    });
+    this._syncRealTimeHud();
     this._syncBargeProgress();
 
     if (this.width > 0 && this.height > 0) {
@@ -591,12 +587,17 @@ export class Game {
         this._collisionAudioCooldown <= 0 &&
         this.collisions.some((c) => c.type === 'barge-floating' || c.type === 'barge-rock')
       ) {
+        this.collisionsCount += 1;
         this.sound.playNodeMove();
         this._collisionAudioCooldown = 0.55;
       }
 
+      if (this.physics.sharedCapacityState?.overloaded) {
+        this.overloadSeconds += dt;
+      }
+
       this._syncCapstanDock();
-      this._syncBargeProgress();
+      const progressMetrics = this._syncBargeProgress();
       this._updateTutorial();
       this._checkBerthWinCondition(dt);
 
@@ -637,47 +638,7 @@ export class Game {
         }
       }
 
-      const windState = this.physics.windState;
-      if (windState?.enabled) {
-        const gustTag = windState.gusting ? ' GUST' : '';
-        this.ui.setStatus({
-          current: `Surge • Wind ${windState.compass} ${Math.round(windState.speed)}kt${gustTag}`
-        });
-      }
-
-      const berths = getAllBerths(this.level.harbor);
-      const primaryBerth = berths[0] ?? null;
-      const vis =
-        primaryBerth && this.level.fog?.enabled
-          ? computeTargetVisibility(
-              primaryBerth.x + primaryBerth.width * 0.5,
-              primaryBerth.y + primaryBerth.height * 0.5,
-              this.level,
-              this.capstans,
-              this.effects.elapsed
-            )
-          : null;
-
-      const deadlineLabel = this.level.deadlineLabel ?? 'Fog Deadline';
-      if (this.fogTimeRemaining !== null) {
-        const severity =
-          this.fogTimeRemaining <= 15 ? 'danger' : this.fogTimeRemaining <= 30 ? 'warn' : 'normal';
-        this.ui.setFogSeverity(severity);
-        this.ui.setStatus({
-          fog: `${deadlineLabel}: ${this._formatCountdown(this.fogTimeRemaining)}${
-            vis?.obscured ? ' · Target Obscured' : ''
-          }`
-        });
-      } else if (vis) {
-        this.ui.setFogSeverity('normal');
-        this.ui.setStatus({
-          fog: vis.obscured
-            ? `Fog: ${this.level.fog.summary} (Target Obscured)`
-            : `Fog: ${this.level.fog.summary}`
-        });
-      } else {
-        this.ui.setFogSeverity('normal');
-      }
+      this._syncRealTimeHud(progressMetrics);
     }
 
     this.controls.consumeFrameEvents();
@@ -1064,7 +1025,12 @@ export class Game {
         this.berthHoldTimer = this.berthHoldDuration;
         this.ui.completeCurrentLevel({
           timeRemaining: this.fogTimeRemaining,
-          energyRemaining: this.energyRemaining
+          energyRemaining: this.energyRemaining,
+          elapsed: this.levelElapsed,
+          dockedCount: this.barges.length,
+          totalBarges: this.barges.length,
+          collisionsCount: this.collisionsCount,
+          overloadSeconds: this.overloadSeconds
         });
       }
     } else if (this.berthHoldTimer > 0) {
@@ -1222,33 +1188,127 @@ export class Game {
   }
 
   _syncBargeProgress() {
-    if (this.barges.length <= 1 && !this.level.sharedCapacity) {
-      this.ui.updateBargeProgress([]);
-      return;
-    }
-
     const berths = getAllBerths(this.level.harbor);
-    const items = this.barges.map((barge) => {
-      const berth = getAssignedBerth(barge, this.level.harbor);
-      if (!berth) return null;
-      const bx = berth.x + berth.width * 0.5;
-      const by = berth.y + berth.height * 0.5;
-      const startDist = Math.max(1, Math.hypot(bx - (barge.startX ?? barge.x), by - (barge.startY ?? barge.y)));
-      const curDist = Math.hypot(bx - barge.x, by - barge.y);
-      const docked = pointInRect(barge, berth);
-      const wrongDock = !docked && berths.some((b) => b.id !== berth.id && pointInRect(barge, b));
-      return {
-        id: barge.id,
-        name: barge.name,
-        color: berth.color ?? (barge.id === 'barge-alpha' ? '#f6c95d' : '#38bdf8'),
-        berthLabel: berth.label ?? 'BERTH',
-        progress: docked ? 1 : Math.max(0, Math.min(1, 1 - curDist / startDist)),
-        docked,
-        wrongDock
-      };
+    const items = this.barges
+      .map((barge) => {
+        const berth = getAssignedBerth(barge, this.level.harbor);
+        if (!berth) return null;
+        const bx = berth.x + berth.width * 0.5;
+        const by = berth.y + berth.height * 0.5;
+        const startDist = Math.max(
+          1,
+          Math.hypot(bx - (barge.startX ?? barge.x), by - (barge.startY ?? barge.y))
+        );
+        const curDist = Math.hypot(bx - barge.x, by - barge.y);
+        const docked = pointInRect(barge, berth);
+        const wrongDock = !docked && berths.some((b) => b.id !== berth.id && pointInRect(barge, b));
+        return {
+          id: barge.id,
+          name: barge.name,
+          color: berth.color ?? (barge.id === 'barge-alpha' ? '#f6c95d' : '#38bdf8'),
+          berthLabel: berth.label ?? 'BERTH',
+          progress: docked ? 1 : Math.max(0, Math.min(1, 1 - curDist / startDist)),
+          docked,
+          wrongDock,
+          speedKt: Math.round(barge.getSpeed?.() ?? 0),
+          colliding: Boolean(barge.colliding)
+        };
+      })
+      .filter(Boolean);
+
+    const dockedCount = items.filter((i) => i.docked).length;
+    const avgProgress =
+      items.length > 0 ? items.reduce((sum, i) => sum + i.progress, 0) / items.length : 0;
+
+    this.ui.updateBargeProgress(items, {
+      label: this.level.hudConfig?.objectiveLabel ?? '',
+      dockedCount,
+      totalCount: items.length
     });
 
-    this.ui.updateBargeProgress(items.filter(Boolean));
+    return { dockedCount, totalBarges: items.length, avgProgress };
+  }
+
+  _syncRealTimeHud(progressMetrics = { dockedCount: 0, totalBarges: 1, avgProgress: 0 }) {
+    const cfg = this.level.hudConfig ?? {};
+    const timerLabel = cfg.timerLabel ?? this.level.deadlineLabel ?? 'Timer';
+
+    if (this.fogTimeRemaining !== null) {
+      const severity =
+        this.fogTimeRemaining <= 15 ? 'danger' : this.fogTimeRemaining <= 30 ? 'warn' : 'normal';
+      this.ui.setTimerSeverity(severity);
+      this.ui.setStatus({
+        timer: `${timerLabel}: ${this._formatCountdown(this.fogTimeRemaining)}`
+      });
+    } else {
+      this.ui.setTimerSeverity('normal');
+      this.ui.setStatus({
+        timer: `${timerLabel}: ${this._formatCountdown(this.levelElapsed)}`
+      });
+    }
+
+    // Live ocean current direction + optional storm wind readout
+    const refBarge = this.barges[0];
+    const flow = refBarge
+      ? sampleOceanCurrentAt(refBarge.x, refBarge.y, this.level.currents, this.effects.elapsed)
+      : { vx: 0, vy: 0 };
+    const flowSpd = Math.hypot(flow.vx, flow.vy);
+    let currentDir = 'CALM';
+    if (flowSpd >= 1.5) {
+      const norm = ((Math.atan2(flow.vy, flow.vx) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const oct = Math.round(norm / (Math.PI / 4)) % 8;
+      currentDir = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][oct];
+    }
+    const windState = this.physics.windState;
+    const baseCurText = `Current: ${currentDir} ${Math.round(flowSpd)}kt`;
+    this.ui.setStatus({
+      current:
+        cfg.showWind && windState?.enabled
+          ? `${baseCurText} · Wind ${windState.compass} ${Math.round(windState.speed)}kt`
+          : baseCurText
+    });
+
+    // Live fog visibility %
+    const berths = getAllBerths(this.level.harbor);
+    const primaryBerth = berths[0] ?? null;
+    const vis =
+      primaryBerth && this.level.fog?.enabled
+        ? computeTargetVisibility(
+            primaryBerth.x + primaryBerth.width * 0.5,
+            primaryBerth.y + primaryBerth.height * 0.5,
+            this.level,
+            this.capstans,
+            this.effects.elapsed
+          )
+        : null;
+
+    if (vis) {
+      const visPct = Math.round(vis.visibility * 100);
+      this.ui.setFogSeverity(vis.obscured ? 'warn' : 'normal');
+      this.ui.setStatus({
+        fog: vis.obscured ? `Visibility: ${visPct}% (OBSCURED)` : `Visibility: ${visPct}%`
+      });
+    } else {
+      this.ui.setFogSeverity('normal');
+      this.ui.setStatus({ fog: 'Visibility: 100% Clear' });
+    }
+
+    // Real-time player score estimate
+    const scoring = calculateLevelScore({
+      level: this.level,
+      elapsed: this.levelElapsed,
+      timeRemaining: this.fogTimeRemaining,
+      energyRemaining: this.energyRemaining,
+      energyLimit: this.energyLimit,
+      dockedCount: progressMetrics.dockedCount,
+      totalBarges: progressMetrics.totalBarges,
+      avgProgress: progressMetrics.avgProgress,
+      collisionsCount: this.collisionsCount,
+      overloadSeconds: this.overloadSeconds,
+      completed: this.levelCompleted
+    });
+    this.liveScore = scoring.liveScore;
+    this.ui.setStatus({ score: `Score: ${this.liveScore}` });
   }
 
   _formatCountdown(seconds) {
