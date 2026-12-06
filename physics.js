@@ -390,32 +390,284 @@ export function computeChainTension(currentLength, restLength, stiffness = 3.6, 
   return { extension, tension, force };
 }
 
+/**
+ * Check if two line segments AB and CD intersect.
+ * @param {{ x: number, y: number }} a
+ * @param {{ x: number, y: number }} b
+ * @param {{ x: number, y: number }} c
+ * @param {{ x: number, y: number }} d
+ * @returns {boolean}
+ */
+export function segmentsIntersect(a, b, c, d) {
+  const ccw = (p1, p2, p3) => (p3.y - p1.y) * (p2.x - p1.x) > (p2.y - p1.y) * (p3.x - p1.x);
+  return ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d);
+}
+
+/**
+ * Check if segment AB crosses any edge of a polygon.
+ * @param {{ x: number, y: number }} a
+ * @param {{ x: number, y: number }} b
+ * @param {Array<{ x: number, y: number }>} polygon
+ * @returns {boolean}
+ */
+export function segmentIntersectsPolygon(a, b, polygon) {
+  if (!polygon || polygon.length < 3) return false;
+  for (let i = 0; i < polygon.length; i++) {
+    const p1 = polygon[i];
+    const p2 = polygon[(i + 1) % polygon.length];
+    if (segmentsIntersect(a, b, p1, p2)) return true;
+  }
+  return false;
+}
+
+/**
+ * Dynamic multi-segment anchor chain with Verlet relaxation, slack/taut states,
+ * chain length limits, and pulling-force computation.
+ */
+export class AnchorChain {
+  /**
+   * @param {object} config
+   * @param {Map<string, GameObject>} [entityMap]
+   */
+  constructor(config, entityMap = null) {
+    this.id = config.id ?? `chain-${Math.random().toString(36).slice(2, 7)}`;
+    this.from = structuredClone(config.from);
+    this.to = structuredClone(config.to);
+    this.sag = config.sag ?? 18;
+    this.segmentCount = Math.max(6, config.segmentCount ?? 12);
+    this.minLength = config.minLength ?? 52;
+    this.stiffness = config.stiffness ?? 3.6;
+    this.elasticSpan = config.elasticSpan ?? 110;
+
+    const p1 = entityMap ? resolveChainEndpoint(this.from, entityMap) : null;
+    const p2 = entityMap ? resolveChainEndpoint(this.to, entityMap) : null;
+    const initialDist = p1 && p2 ? Math.hypot(p2.x - p1.x, p2.y - p1.y) : 160;
+
+    this.currentLength = initialDist;
+    this.restLength =
+      typeof config.restLength === 'number' ? config.restLength : initialDist * 1.04;
+    this.maxLength = config.maxLength ?? Math.max(580, initialDist * 2.2);
+
+    this.tension = 0;
+    this.forceMagnitude = 0;
+    this.state = 'slack'; // 'slack' | 'taut' | 'high-tension'
+    this.phaseOffset = 0;
+
+    this.nodes = [];
+    this.resetSegments(p1 ?? { x: 0, y: 0 }, p2 ?? { x: initialDist, y: 0 });
+  }
+
+  /**
+   * Initialize or reset segment particle positions evenly between p1 and p2.
+   * @param {{ x: number, y: number }} p1
+   * @param {{ x: number, y: number }} p2
+   */
+  resetSegments(p1, p2) {
+    this.nodes = [];
+    const n = this.segmentCount;
+    const slackSag = Math.max(0, this.restLength - Math.hypot(p2.x - p1.x, p2.y - p1.y));
+    const belly = Math.min(28, slackSag * 0.45 + this.sag * 0.4);
+
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const sagOffset = Math.sin(t * Math.PI) * belly;
+      const x = p1.x + (p2.x - p1.x) * t;
+      const y = p1.y + (p2.y - p1.y) * t + sagOffset;
+      this.nodes.push({ x, y, oldX: x, oldY: y });
+    }
+  }
+
+  /**
+   * Adjust chain rest length and advance visual link scroll offset when capstan rotates.
+   * @param {number} deltaLength
+   * @param {string} [capstanId]
+   */
+  adjustLength(deltaLength, capstanId = '') {
+    const prev = this.restLength;
+    this.restLength = Math.max(this.minLength, Math.min(this.maxLength, prev + deltaLength));
+    const applied = this.restLength - prev;
+    if (Math.abs(applied) > 1e-5) {
+      // Scroll links toward the hauling capstan or out toward the barge
+      const sign = this.from?.type === 'capstan' && this.from.id === capstanId ? 1 : -1;
+      this.phaseOffset += applied * sign;
+    }
+  }
+
+  /**
+   * Step Verlet segment constraints, calculate tension, and classify slack/taut state.
+   * @param {number} dt
+   * @param {{ x: number, y: number }} p1
+   * @param {{ x: number, y: number }} p2
+   */
+  stepSegments(dt, p1, p2) {
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const endpointDist = Math.hypot(dx, dy) || 0.0001;
+    this.currentLength = endpointDist;
+
+    const slack = Math.max(0, this.restLength - endpointDist);
+    if (endpointDist <= this.restLength) {
+      this.tension = 0;
+      this.forceMagnitude = 0;
+      this.state = 'slack';
+    } else {
+      const { tension, force } = computeChainTension(
+        endpointDist,
+        this.restLength,
+        this.stiffness,
+        this.elasticSpan
+      );
+      this.tension = tension;
+      this.forceMagnitude = force;
+      this.state = tension > 0.72 ? 'high-tension' : 'taut';
+    }
+
+    if (this.nodes.length !== this.segmentCount + 1) {
+      this.resetSegments(p1, p2);
+    }
+
+    // High water damping prevents oscillation or unwanted whipping
+    const velDamping = Math.exp(-10 * dt);
+    const maxStep = 12;
+    const sagGravity = this.state === 'slack' ? Math.min(240, slack * 4.2 + this.sag * 2.2) : 0;
+
+    for (let i = 1; i < this.nodes.length - 1; i++) {
+      const node = this.nodes[i];
+      let vx = (node.x - node.oldX) * velDamping;
+      let vy = (node.y - node.oldY) * velDamping + sagGravity * dt * dt;
+
+      const speed = Math.hypot(vx, vy);
+      if (speed > maxStep) {
+        const s = maxStep / speed;
+        vx *= s;
+        vy *= s;
+      }
+
+      node.oldX = node.x;
+      node.oldY = node.y;
+      node.x += vx;
+      node.y += vy;
+    }
+
+    // Pin endpoints and relax segment distance constraints
+    const effectiveTotal = Math.max(endpointDist, this.restLength);
+    const segLen = Math.max(2, effectiveTotal / this.segmentCount);
+    const iterations = 8;
+
+    for (let iter = 0; iter < iterations; iter++) {
+      this.nodes[0].x = p1.x;
+      this.nodes[0].y = p1.y;
+      this.nodes[this.nodes.length - 1].x = p2.x;
+      this.nodes[this.nodes.length - 1].y = p2.y;
+
+      for (let i = 0; i < this.nodes.length - 1; i++) {
+        const a = this.nodes[i];
+        const b = this.nodes[i + 1];
+        const sx = b.x - a.x;
+        const sy = b.y - a.y;
+        const d = Math.hypot(sx, sy) || 0.0001;
+        const diff = (d - segLen) / d;
+
+        if (i === 0) {
+          b.x -= sx * diff;
+          b.y -= sy * diff;
+        } else if (i + 1 === this.nodes.length - 1) {
+          a.x += sx * diff;
+          a.y += sy * diff;
+        } else {
+          a.x += sx * diff * 0.5;
+          a.y += sy * diff * 0.5;
+          b.x -= sx * diff * 0.5;
+          b.y -= sy * diff * 0.5;
+        }
+      }
+    }
+
+    this.nodes[0].x = p1.x;
+    this.nodes[0].y = p1.y;
+    this.nodes[this.nodes.length - 1].x = p2.x;
+    this.nodes[this.nodes.length - 1].y = p2.y;
+  }
+}
+
 export class PhysicsWorld {
   constructor() {
     this.linearDamping = 2.6;
     this.angularDamping = 3.4;
+    this.maxChainConnectDistance = 580;
     this.lastCollisions = [];
   }
 
   /**
-   * Initialize rest lengths and telemetry on level chains.
+   * Construct dynamic AnchorChain instances from level chain configs.
    * @param {Array<object>} chains
    * @param {Map<string, GameObject>} entityMap
+   * @returns {Array<AnchorChain>}
    */
   initializeChains(chains = [], entityMap) {
-    for (const chain of chains) {
-      const p1 = resolveChainEndpoint(chain.from, entityMap);
-      const p2 = resolveChainEndpoint(chain.to, entityMap);
-      const dist = p1 && p2 ? Math.hypot(p2.x - p1.x, p2.y - p1.y) : 160;
-      if (typeof chain.restLength !== 'number') {
-        chain.restLength = dist * 1.03;
-      }
-      chain.minLength = chain.minLength ?? 52;
-      chain.maxLength = chain.maxLength ?? Math.max(480, dist * 2.1);
-      chain.stiffness = chain.stiffness ?? 3.6;
-      chain.tension = chain.tension ?? 0;
-      chain.forceMagnitude = 0;
+    return chains.map((cfg, idx) =>
+      cfg instanceof AnchorChain
+        ? cfg
+        : new AnchorChain({ id: cfg.id ?? `chain-${idx}`, ...cfg }, entityMap)
+    );
+  }
+
+  /**
+   * Validate a proposed anchor-chain connection between two endpoints.
+   * @param {object} fromRef
+   * @param {object} toRef
+   * @param {Array<AnchorChain>} chains
+   * @param {Map<string, GameObject>} entityMap
+   * @param {object} level
+   * @returns {{ valid: boolean, reason: string, distance: number }}
+   */
+  validateChainConnection(fromRef, toRef, chains = [], entityMap, level = null) {
+    const p1 = resolveChainEndpoint(fromRef, entityMap);
+    const p2 = resolveChainEndpoint(toRef, entityMap);
+
+    if (!p1 || !p2) {
+      return { valid: false, reason: 'INVALID TARGET', distance: 0 };
     }
+
+    if (fromRef.id && toRef.id && fromRef.id === toRef.id) {
+      return { valid: false, reason: 'SAME NODE', distance: 0 };
+    }
+
+    if (fromRef.type !== 'capstan' && toRef.type !== 'capstan') {
+      return { valid: false, reason: 'NEEDS CAPSTAN', distance: 0 };
+    }
+
+    // Prevent duplicate connection between the same two entity IDs
+    const duplicate = chains.some((c) => {
+      const a = c.from?.id;
+      const b = c.to?.id;
+      return (
+        (a === fromRef.id && b === toRef.id) ||
+        (a === toRef.id && b === fromRef.id)
+      );
+    });
+    if (duplicate) {
+      return { valid: false, reason: 'ALREADY LINKED', distance: 0 };
+    }
+
+    const distance = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    if (distance < 36) {
+      return { valid: false, reason: 'TOO CLOSE', distance };
+    }
+    if (distance > this.maxChainConnectDistance) {
+      return { valid: false, reason: 'TOO FAR', distance };
+    }
+
+    if (level?.landmasses) {
+      for (const name of ['headland', 'harborShore']) {
+        const poly = level.landmasses[name];
+        if (poly && segmentIntersectsPolygon(p1, p2, poly)) {
+          return { valid: false, reason: 'LAND BLOCKED', distance };
+        }
+      }
+    }
+
+    return { valid: true, reason: 'VALID LINK', distance };
   }
 
   /**
@@ -439,7 +691,6 @@ export class PhysicsWorld {
 
     const probe = { x, y, radius: radius * 1.38 };
 
-    // Avoid overlapping headland or harbor shore
     if (level.landmasses) {
       for (const name of ['headland', 'harborShore']) {
         const poly = level.landmasses[name];
@@ -447,18 +698,15 @@ export class PhysicsWorld {
       }
     }
 
-    // Avoid overlapping coastal rocks
     for (const rock of rocks) {
       if (circleVsCircle(probe, rock.getCollider())) return false;
     }
 
-    // Avoid overlapping other capstans
     for (const other of capstans) {
       if (other.id === ignoreId) continue;
       if (circleVsCircle(probe, other.getCollider())) return false;
     }
 
-    // Avoid placing directly inside a barge hull
     for (const barge of barges) {
       if (obbVsCircle(barge.getCollider(), probe)) return false;
     }
@@ -467,7 +715,7 @@ export class PhysicsWorld {
   }
 
   /**
-   * Advance chain tension, pulling forces, kinematics, and collision detection.
+   * Advance chain segment simulation, tension, pulling forces, kinematics, and collisions.
    * @param {number} dt
    * @param {object} state
    * @returns {Array<object>} Detected collision events
@@ -481,10 +729,10 @@ export class PhysicsWorld {
       barges = [],
       rocks = [],
       buoys = [],
+      chains = null,
       entityMap = null
     } = state;
 
-    // Reset per-frame capstan force/tension telemetry
     for (const capstan of capstans) {
       capstan.colliding = false;
       capstan.currentTension = 0;
@@ -492,12 +740,11 @@ export class PhysicsWorld {
       capstan.update(dt);
     }
 
-    // 1. Compute chain tension & apply pulling forces to attached barges
-    if (entityMap && Array.isArray(level.chains)) {
-      this._applyChainPullForces(dt, level.chains, entityMap);
+    const activeChains = chains ?? level.chains ?? [];
+    if (entityMap && Array.isArray(activeChains)) {
+      this._stepChainsAndPullForces(dt, activeChains, entityMap);
     }
 
-    // 2. Apply delta-time water damping and integrate barge kinematics
     const linearDecay = Math.exp(-this.linearDamping * dt);
     const angularDecay = Math.exp(-this.angularDamping * dt);
 
@@ -505,6 +752,14 @@ export class PhysicsWorld {
       barge.vx *= linearDecay;
       barge.vy *= linearDecay;
       barge.angularVelocity *= angularDecay;
+      // Prevent micro-drift when essentially stationary in calm water
+      if (Math.hypot(barge.vx, barge.vy) < 0.08) {
+        barge.vx = 0;
+        barge.vy = 0;
+      }
+      if (Math.abs(barge.angularVelocity) < 0.001) {
+        barge.angularVelocity = 0;
+      }
       barge.colliding = false;
       barge.update(dt);
     }
@@ -513,7 +768,6 @@ export class PhysicsWorld {
       buoy.update(dt);
     }
 
-    // 3. Detect & resolve collisions cleanly
     this.lastCollisions = this.detectCollisions({ level, capstans, barges, rocks, buoys });
     this._resolveCollisions(this.lastCollisions);
     return this.lastCollisions;
@@ -521,25 +775,28 @@ export class PhysicsWorld {
 
   /**
    * @param {number} dt
-   * @param {Array<object>} chains
+   * @param {Array<AnchorChain>} chains
    * @param {Map<string, GameObject>} entityMap
    */
-  _applyChainPullForces(dt, chains, entityMap) {
+  _stepChainsAndPullForces(dt, chains, entityMap) {
     for (const chain of chains) {
       const p1 = resolveChainEndpoint(chain.from, entityMap);
       const p2 = resolveChainEndpoint(chain.to, entityMap);
       if (!p1 || !p2) continue;
 
-      const dx = p2.x - p1.x;
-      const dy = p2.y - p1.y;
-      const dist = Math.hypot(dx, dy) || 0.0001;
-      const restLength = typeof chain.restLength === 'number' ? chain.restLength : dist;
+      if (typeof chain.stepSegments === 'function') {
+        chain.stepSegments(dt, p1, p2);
+      } else {
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 0.0001;
+        const restLength = typeof chain.restLength === 'number' ? chain.restLength : dist;
+        const { tension, force } = computeChainTension(dist, restLength, chain.stiffness ?? 3.6);
+        chain.tension = tension;
+        chain.forceMagnitude = force;
+      }
 
-      const { tension, force } = computeChainTension(dist, restLength, chain.stiffness ?? 3.6);
-      chain.tension = tension;
-      chain.forceMagnitude = force;
+      const tension = chain.tension ?? 0;
+      const force = chain.forceMagnitude ?? 0;
 
-      // Update capstan tension/force telemetry
       for (const ref of [chain.from, chain.to]) {
         if (ref?.type === 'capstan') {
           const cap = entityMap.get(ref.id);
@@ -552,7 +809,6 @@ export class PhysicsWorld {
 
       if (force <= 0.01) continue;
 
-      // Apply pulling force to any attached barge endpoint
       const applyToRef = (bargeRef, bargePt, anchorPt) => {
         if (bargeRef?.type !== 'bargeBow' && bargeRef?.type !== 'bargeStern') return;
         const barge = entityMap.get(bargeRef.id);
@@ -567,7 +823,6 @@ export class PhysicsWorld {
         barge.vx += ux * force * dt;
         barge.vy += uy * force * dt;
 
-        // Yaw torque around barge center
         const rx = bargePt.x - barge.x;
         const ry = bargePt.y - barge.y;
         const torque = (rx * uy - ry * ux) * force * 0.0022;
