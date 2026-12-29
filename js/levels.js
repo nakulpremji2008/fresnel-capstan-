@@ -122,15 +122,14 @@
         { id: 'em2', x: 96, y: 455, angle: 0, color: 'ruby' }
       ],
       receivers: [
-        { id: 'r1', x: 840, y: 120, color: 'amber' },
-        { id: 'r2', x: 840, y: 360, color: 'cyan' },
-        { id: 'r3', x: 840, y: 495, color: 'ruby' }
+        { id: 'r1', x: 840, y: 100, color: 'amber' },
+        { id: 'r2', x: 840, y: 380, color: 'cyan' },
+        { id: 'r3', x: 840, y: 455, color: 'ruby' }
       ],
       capstans: [
         { id: 'p1', x: 280, y: 240, angle: 15, stepDeg: 15, kind: 'prism', prismColors: ['amber', 'cyan'], prismSpread: 30 },
         { id: 'c1', x: 522, y: 100, angle: -15, stepDeg: 15 },
-        { id: 'c2', x: 522, y: 380, angle: 15, stepDeg: 15 },
-        { id: 'c3', x: 460, y: 455, angle: 0, stepDeg: 15 }
+        { id: 'c2', x: 522, y: 380, angle: 15, stepDeg: 15 }
       ],
       walls: [],
       shutters: []
