@@ -76,10 +76,16 @@
     const elHint = document.getElementById('hint-text');
 
     const btnMenu = document.getElementById('btn-menu');
+    const btnPause = document.getElementById('btn-pause');
     const btnUndo = document.getElementById('btn-undo');
     const btnReset = document.getElementById('btn-reset');
     const btnLevels = document.getElementById('btn-levels');
     const btnSound = document.getElementById('btn-sound');
+
+    const pauseOverlay = document.getElementById('pause-overlay');
+    const btnResume = document.getElementById('btn-resume');
+    const btnPauseRestart = document.getElementById('btn-pause-restart');
+    const btnPauseMenu = document.getElementById('btn-pause-menu');
 
     const menuOverlay = document.getElementById('menu-overlay');
     const menuPlay = document.getElementById('menu-play');
@@ -131,7 +137,36 @@
       menuOverlay.classList.add('hidden');
     }
 
-    btnMenu.addEventListener('click', () => showMenu());
+    function showPause() {
+      pauseOverlay.classList.remove('hidden');
+      btnPause.textContent = 'Resume';
+    }
+
+    function hidePause() {
+      pauseOverlay.classList.add('hidden');
+      btnPause.textContent = 'Pause';
+    }
+
+    btnMenu.addEventListener('click', () => {
+      hidePause();
+      showMenu();
+    });
+    btnPause.addEventListener('click', () => engine.togglePause());
+    btnResume.addEventListener('click', () => engine.resume());
+    btnPauseRestart.addEventListener('click', () => {
+      hidePause();
+      engine.resetLevel();
+      engine.resume();
+    });
+    btnPauseMenu.addEventListener('click', () => {
+      hidePause();
+      showMenu();
+    });
+    window.addEventListener('keydown', (evt) => {
+      if (evt.key === 'Escape' && menuOverlay.classList.contains('hidden')) {
+        engine.togglePause();
+      }
+    });
     btnUndo.addEventListener('click', () => engine.undo());
     btnReset.addEventListener('click', () => engine.resetLevel());
     btnLevels.addEventListener('click', () => showLevelSelect());
@@ -268,6 +303,8 @@
       updateHUD,
       showMenu,
       hideMenu,
+      showPause,
+      hidePause,
       showWin,
       hideWin,
       showLevelSelect,

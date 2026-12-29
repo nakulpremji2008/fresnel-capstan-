@@ -38,6 +38,7 @@
 
       <div class="actions">
         <button id="btn-menu" title="Main Menu">Menu</button>
+        <button id="btn-pause" title="Pause (Esc)">Pause</button>
         <button id="btn-undo" title="Undo (Z)">Undo</button>
         <button id="btn-reset" title="Reset Level (R)">Reset</button>
         <button id="btn-levels" title="Select Level">Levels</button>
@@ -124,6 +125,20 @@
           </div>
           <div class="modal-actions" style="margin-top:18px;">
             <button id="btn-settings-ok" class="primary">Done</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <p class="eyebrow">HARBOR LOG PAUSED</p>
+          <h2>Paused</h2>
+          <p class="menu-sub">Take a breath and chart your next Fresnel angle.</p>
+          <div class="menu-buttons">
+            <button id="btn-resume" class="primary menu-btn">Resume</button>
+            <button id="btn-pause-restart" class="menu-btn">Restart Level</button>
+            <button id="btn-pause-menu" class="menu-btn">Main Menu</button>
           </div>
         </div>
       </div>

@@ -41,10 +41,12 @@
 
     const saved = loadProgress();
     const state = {
+      phase: 'menu', // 'menu' | 'playing' | 'paused' | 'won'
       levelIndex: 0,
       unlockedLevel: saved.unlockedLevel,
       moves: 0,
       won: false,
+      paused: false,
       selectedId: null,
       hoveredId: null,
       emitters: [],
@@ -178,7 +180,26 @@
       }
     }
 
+    function pause() {
+      if (state.won) return;
+      state.paused = true;
+      state.phase = 'paused';
+      if (ui && ui.showPause) ui.showPause();
+    }
+
+    function resume() {
+      state.paused = false;
+      state.phase = state.won ? 'won' : 'playing';
+      if (ui && ui.hidePause) ui.hidePause();
+    }
+
+    function togglePause() {
+      if (state.paused) resume();
+      else pause();
+    }
+
     function update(dt) {
+      if (state.paused) return;
       // Smoothly ease capstan angles toward target
       const lerp = 1 - Math.exp(-16 * dt);
       for (let i = 0; i < state.capstans.length; i++) {
@@ -845,6 +866,9 @@
       resetLevel,
       nextLevel,
       prevLevel,
+      pause,
+      resume,
+      togglePause,
       saveProgress,
       resetProgress: () => {
         state.unlockedLevel = 0;
