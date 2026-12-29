@@ -519,6 +519,66 @@
     }
 
     function drawLinks() {
+      const t = performance.now() * 0.001;
+      // Dynamic catenary anchor chains connecting moored cargo barges to nearest capstans
+      const barges = [
+        { x: 890, y: 72 + Math.sin(t * 1.4 + 0.5) * 2.5 },
+        { x: 170, y: 540 + Math.sin(t * 1.4 + 2.1) * 2.5 }
+      ];
+      for (let bIdx = 0; bIdx < barges.length; bIdx++) {
+        const barge = barges[bIdx];
+        let nearest = null;
+        let bestDist = Infinity;
+        for (let i = 0; i < state.capstans.length; i++) {
+          const c = state.capstans[i];
+          const d = Math.hypot(c.x - barge.x, c.y - barge.y);
+          if (d < bestDist) {
+            bestDist = d;
+            nearest = c;
+          }
+        }
+        if (!nearest) continue;
+
+        const turning = Math.min(1, Math.abs(nearest.targetAngle - nearest.angle) / 10);
+        const tension = 0.25 + turning * 0.75; // 0.25 slack -> 1.0 taut
+        const slackSag = (1 - tension) * 44 + Math.sin(t * 1.6 + bIdx) * (3.5 * (1 - tension));
+        const mx = (nearest.x + barge.x) / 2;
+        const my = (nearest.y + barge.y) / 2 + slackSag;
+        const chainSteps = Math.max(10, Math.floor(bestDist / 16));
+        const scroll = ((nearest.angle * 0.12) % 1 + 1) % 1;
+
+        ctx.save();
+        // Water shadow beneath catenary
+        ctx.strokeStyle = 'rgba(2, 10, 18, 0.32)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(nearest.x, nearest.y + 4);
+        ctx.quadraticCurveTo(mx, my + 8, barge.x, barge.y + 4);
+        ctx.stroke();
+
+        // Individual moving chain links along quadratic Bezier curve
+        for (let k = 0; k <= chainSteps; k++) {
+          const u = Math.min(1, Math.max(0, (k + scroll) / (chainSteps + 1)));
+          const inv = 1 - u;
+          const lx = inv * inv * nearest.x + 2 * inv * u * mx + u * u * barge.x;
+          const ly = inv * inv * nearest.y + 2 * inv * u * my + u * u * barge.y;
+          const tx = 2 * inv * (mx - nearest.x) + 2 * u * (barge.x - mx);
+          const ty = 2 * inv * (my - nearest.y) + 2 * u * (barge.y - my);
+          const ang = Math.atan2(ty, tx);
+
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(ang);
+          ctx.strokeStyle = k % 2 === 0 ? (turning > 0.1 ? '#ffd88a' : '#8fa1b0') : '#b88d42';
+          ctx.lineWidth = turning > 0.1 ? 2.4 : 1.9;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 5.2, 2.5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
       const drawn = Object.create(null);
       for (let i = 0; i < state.capstans.length; i++) {
         const a = state.capstans[i];
