@@ -55,7 +55,11 @@
       walls: [],
       shutters: [],
       undoStack: [],
-      bestStars: saved.bestStars
+      bestStars: saved.bestStars,
+      barges: [
+        { homeX: 890, homeY: 72, x: 890, y: 72, vx: 0, vy: 0, mass: 120, angle: -0.08, seed: 0.5 },
+        { homeX: 170, homeY: 540, x: 170, y: 540, vx: 0, vy: 0, mass: 145, angle: 0.06, seed: 2.1 }
+      ]
     };
 
     function resize() {
@@ -222,6 +226,57 @@
         const s = state.shutters[i];
         const target = s.open ? 1 : 0;
         s.openProgress += (target - s.openProgress) * (1 - Math.exp(-8 * dt));
+      }
+
+      // Realistic 2D barge physics: mass, velocity, momentum, ocean current, capstan pull & smooth docking
+      const nowSec = performance.now() * 0.001;
+      for (let i = 0; i < state.barges.length; i++) {
+        const b = state.barges[i];
+        let fx = Math.cos(nowSec * 0.45 + b.seed) * 18; // ocean current X
+        let fy = Math.sin(nowSec * 0.35 + b.seed) * 14; // ocean current Y
+
+        // Smooth mooring spring keeps barge safely docked near its berth
+        fx += (b.homeX - b.x) * 4.2;
+        fy += (b.homeY - b.y) * 4.2;
+
+        // Capstan pulling force when nearest capstan is rotating
+        let nearest = null;
+        let bestDist = Infinity;
+        for (let j = 0; j < state.capstans.length; j++) {
+          const c = state.capstans[j];
+          const d = Math.hypot(c.x - b.x, c.y - b.y);
+          if (d < bestDist) {
+            bestDist = d;
+            nearest = c;
+          }
+        }
+        if (nearest && bestDist > 1) {
+          const pull = Math.min(1, Math.abs(nearest.targetAngle - nearest.angle) / 10);
+          if (pull > 0.02) {
+            const pullForce = pull * 210;
+            fx += ((nearest.x - b.x) / bestDist) * pullForce;
+            fy += ((nearest.y - b.y) / bestDist) * pullForce;
+          }
+        }
+
+        // Integrate acceleration -> velocity -> position (with heavy water drag)
+        const ax = fx / b.mass;
+        const ay = fy / b.mass;
+        b.vx = (b.vx + ax * dt) * Math.exp(-2.6 * dt);
+        b.vy = (b.vy + ay * dt) * Math.exp(-2.6 * dt);
+        b.x += b.vx * dt * 18;
+        b.y += b.vy * dt * 18;
+
+        // Clamp max offset from dock berth to prevent unnatural drifting
+        const dx = b.x - b.homeX;
+        const dy = b.y - b.homeY;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 34) {
+          b.x = b.homeX + (dx / dist) * 34;
+          b.y = b.homeY + (dy / dist) * 34;
+          b.vx *= 0.5;
+          b.vy *= 0.5;
+        }
       }
 
       spawnSparks(dt);
@@ -505,9 +560,11 @@
       drawDockPier(0, 0, 210, 26, true);
       drawDockPier(W - 26, 120, 26, 360, false);
 
-      // Moored cargo barges gently bobbing in the harbor corners
-      drawCargoBarge(890, 72, -0.08, t, 0.5);
-      drawCargoBarge(170, 540, 0.06, t, 2.1);
+      // Moored cargo barges driven by 2D physics (mass, momentum, ocean current & capstan pull)
+      for (let i = 0; i < state.barges.length; i++) {
+        const b = state.barges[i];
+        drawCargoBarge(b.x, b.y, b.angle + b.vx * 0.015, t, b.seed);
+      }
 
       // Iconic coastal lighthouse headland
       drawLighthouse(58, 68, t);
@@ -521,10 +578,7 @@
     function drawLinks() {
       const t = performance.now() * 0.001;
       // Dynamic catenary anchor chains connecting moored cargo barges to nearest capstans
-      const barges = [
-        { x: 890, y: 72 + Math.sin(t * 1.4 + 0.5) * 2.5 },
-        { x: 170, y: 540 + Math.sin(t * 1.4 + 2.1) * 2.5 }
-      ];
+      const barges = state.barges;
       for (let bIdx = 0; bIdx < barges.length; bIdx++) {
         const barge = barges[bIdx];
         let nearest = null;
