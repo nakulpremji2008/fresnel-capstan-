@@ -8,6 +8,7 @@
       name: 'First Light',
       difficulty: 'Easy',
       par: 3,
+      current: { angleDeg: 15, strength: 16, pulseFreq: 0.6, pulseAmp: 6 },
       hint: 'Drag or click the brass capstan wheel to rotate its mirror and reflect the amber beam into the beacon.',
       emitters: [
         { id: 'em1', x: 140, y: 300, angle: 0, color: 'amber' }
@@ -27,6 +28,7 @@
       name: 'Dual Bearing',
       difficulty: 'Medium',
       par: 5,
+      current: { angleDeg: 155, strength: 26, pulseFreq: 0.85, pulseAmp: 10 },
       hint: 'Two independent capstans. Steer the beam north at the first wheel, then east into the harbor beacon.',
       emitters: [
         { id: 'em1', x: 120, y: 440, angle: 0, color: 'amber' }
@@ -48,6 +50,7 @@
       name: 'Coupled Winch',
       difficulty: 'Hard',
       par: 4,
+      current: { angleDeg: -35, strength: 34, pulseFreq: 1.1, pulseAmp: 14 },
       hint: 'Capstans A and B are linked by an anchor chain: turning one counter-rotates the other.',
       emitters: [
         { id: 'em1', x: 120, y: 450, angle: 0, color: 'amber' }
@@ -69,6 +72,7 @@
       name: 'Tide Shutter',
       difficulty: 'Expert',
       par: 3,
+      current: { angleDeg: 90, strength: 42, pulseFreq: 1.35, pulseAmp: 16 },
       hint: 'Light the amber relay ring first to lift the tide shutter blocking the cyan lighthouse beam.',
       emitters: [
         { id: 'em1', x: 120, y: 150, angle: 0, color: 'amber' },
@@ -93,6 +97,7 @@
       name: 'G1167: Grand Capstan',
       difficulty: 'Master',
       par: 4,
+      current: { angleDeg: -145, strength: 52, pulseFreq: 1.6, pulseAmp: 20 },
       hint: 'Align the Fresnel prism and counter-rotating twin capstans to ignite both outer beacons simultaneously.',
       emitters: [
         { id: 'em1', x: 96, y: 300, angle: 0, color: 'white' }

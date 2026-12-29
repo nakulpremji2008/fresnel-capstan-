@@ -228,12 +228,19 @@
         s.openProgress += (target - s.openProgress) * (1 - Math.exp(-8 * dt));
       }
 
-      // Realistic 2D barge physics: mass, velocity, momentum, ocean current, capstan pull & smooth docking
+      // Live level-specific ocean current vector with oscillating strength
       const nowSec = performance.now() * 0.001;
+      const curCfg = (FC.LEVELS[state.levelIndex] && FC.LEVELS[state.levelIndex].current) || { angleDeg: 0, strength: 18, pulseFreq: 0.7, pulseAmp: 6 };
+      const curRad = (curCfg.angleDeg * Math.PI) / 180;
+      const curMag = Math.max(4, curCfg.strength + Math.sin(nowSec * curCfg.pulseFreq) * curCfg.pulseAmp);
+      const curFx = Math.cos(curRad) * curMag;
+      const curFy = Math.sin(curRad) * curMag;
+
+      // Realistic 2D barge physics: mass, velocity, momentum, ocean current, capstan pull & smooth docking
       for (let i = 0; i < state.barges.length; i++) {
         const b = state.barges[i];
-        let fx = Math.cos(nowSec * 0.45 + b.seed) * 18; // ocean current X
-        let fy = Math.sin(nowSec * 0.35 + b.seed) * 14; // ocean current Y
+        let fx = curFx; // level-specific ocean current X
+        let fy = curFy; // level-specific ocean current Y
 
         // Smooth mooring spring keeps barge safely docked near its berth
         fx += (b.homeX - b.x) * 4.2;
@@ -552,6 +559,40 @@
         ctx.moveTo(Math.cos(a) * 40, Math.sin(a) * 40);
         ctx.lineTo(Math.cos(a) * 205, Math.sin(a) * 205);
         ctx.stroke();
+      }
+      ctx.restore();
+
+      // Animated directional ocean current arrows scaled by current strength
+      const curCfg = (FC.LEVELS[state.levelIndex] && FC.LEVELS[state.levelIndex].current) || { angleDeg: 0, strength: 18, pulseFreq: 0.7, pulseAmp: 6 };
+      const curRad = (curCfg.angleDeg * Math.PI) / 180;
+      const curMag = Math.max(4, curCfg.strength + Math.sin(t * curCfg.pulseFreq) * curCfg.pulseAmp);
+      const arrowLen = 14 + curMag * 0.4;
+      const alpha = Math.min(0.45, 0.14 + curMag * 0.0045);
+      const drift = (t * (18 + curMag * 0.8)) % 90;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(110, 224, 255, ' + alpha.toFixed(3) + ')';
+      ctx.fillStyle = 'rgba(110, 224, 255, ' + alpha.toFixed(3) + ')';
+      ctx.lineWidth = 1.6;
+      for (let gy = 80; gy <= H - 80; gy += 110) {
+        for (let gx = 100; gx <= W - 100; gx += 160) {
+          const ax = gx + Math.cos(curRad) * drift;
+          const ay = gy + Math.sin(curRad) * drift;
+          ctx.save();
+          ctx.translate(ax, ay);
+          ctx.rotate(curRad);
+          ctx.beginPath();
+          ctx.moveTo(-arrowLen * 0.5, 0);
+          ctx.lineTo(arrowLen * 0.5, 0);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(arrowLen * 0.5 + 4, 0);
+          ctx.lineTo(arrowLen * 0.5 - 4, -4);
+          ctx.lineTo(arrowLen * 0.5 - 4, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
       }
       ctx.restore();
 
