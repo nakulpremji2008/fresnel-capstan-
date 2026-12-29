@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G1167: Fresnel Capstan</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="hud-top">
+      <div class="brand">
+        <span class="beacon-dot"></span>
+        <div>
+          <h1>G1167: Fresnel Capstan</h1>
+          <p id="level-subtitle">I. First Light</p>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat-box">
+          <span class="label">LEVEL</span>
+          <span id="stat-level" class="value">1 / 6</span>
+        </div>
+        <div class="stat-box">
+          <span class="label">TURNS</span>
+          <span id="stat-moves" class="value">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="label">PAR</span>
+          <span id="stat-par" class="value">2</span>
+        </div>
+        <div class="stat-box">
+          <span class="label">BEACONS</span>
+          <span id="stat-beacons" class="value">0 / 1</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="btn-undo" title="Undo (Z)">Undo</button>
+        <button id="btn-reset" title="Reset Level (R)">Reset</button>
+        <button id="btn-levels" title="Select Level">Levels</button>
+        <button id="btn-sound" title="Toggle Audio">SFX: On</button>
+      </div>
+    </header>
+
+    <main id="stage-wrap">
+      <canvas id="game-canvas"></canvas>
+
+      <div id="hint-bar">
+        <span id="hint-text">Drag a brass capstan wheel (or click it) to rotate its Fresnel mirror and guide the beam into the beacon.</span>
+      </div>
+
+      <!-- Win Overlay -->
+      <div id="win-overlay" class="overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <p class="eyebrow">BEACON LIT</p>
+          <h2 id="win-title">I. First Light</h2>
+          <p id="win-summary">Completed in 0 turns (Par 0).</p>
+          <div id="win-stars" class="stars" aria-label="Rating">★★★</div>
+          <div class="modal-actions">
+            <button id="btn-replay" class="secondary">Replay</button>
+            <button id="btn-next" class="primary">Next Sector</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Level Select Overlay -->
+      <div id="levels-overlay" class="overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-card wide">
+          <div class="modal-header">
+            <div>
+              <p class="eyebrow">NAUTICAL CHART</p>
+              <h2>Select Sector</h2>
+            </div>
+            <button id="btn-close-levels" class="icon-btn" aria-label="Close">✕</button>
+          </div>
+          <div id="level-grid" class="level-grid"></div>
+        </div>
+      </div>
+    </main>
+
+    <footer id="hud-bottom">
+      <span>Drag or click capstans to rotate · Scroll wheel for fine aim · <strong>←/→</strong> or <strong>Q/E</strong> to nudge selected · <strong>Z</strong> undo · <strong>R</strong> reset</span>
+    </footer>
+  </div>
+
+  <!-- Modular scripts (classic load order so file:// works without a backend) -->
+  <script src="js/objects.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/controls.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
