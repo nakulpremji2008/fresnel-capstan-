@@ -27,7 +27,7 @@
             bestStars: parsed.bestStars && typeof parsed.bestStars === 'object' ? parsed.bestStars : {}
           };
         }
-      } catch (_) {}
+      } catch (_) { }
       return { unlockedLevel: 0, bestStars: {} };
     }
     function saveProgress() {
@@ -36,7 +36,7 @@
           unlockedLevel: state.unlockedLevel,
           bestStars: state.bestStars
         }));
-      } catch (_) {}
+      } catch (_) { }
     }
 
     const saved = loadProgress();
@@ -111,6 +111,15 @@
       state.shutters = lvl.shutters.map((s) => new FC.Shutter(s));
       state.selectedId = state.capstans[0] ? state.capstans[0].id : null;
       state.fogTimer = typeof lvl.fogDeadline === 'number' ? lvl.fogDeadline : null;
+      const mass = typeof lvl.bargeMass === 'number' ? lvl.bargeMass : 130;
+      for (let i = 0; i < state.barges.length; i++) {
+        const b = state.barges[i];
+        b.mass = mass + i * 8;
+        b.x = b.homeX;
+        b.y = b.homeY;
+        b.vx = 0;
+        b.vy = 0;
+      }
       winTimer = 0;
       particles = [];
 
@@ -272,7 +281,8 @@
         if (nearest && bestDist > 1) {
           const pull = Math.min(1, Math.abs(nearest.targetAngle - nearest.angle) / 10);
           if (pull > 0.02) {
-            const pullForce = pull * 210 * state.pullForceScale;
+            const chainScale = (FC.LEVELS[state.levelIndex] && FC.LEVELS[state.levelIndex].chainTensionScale) || 1.0;
+            const pullForce = pull * 210 * state.pullForceScale * chainScale;
             fx += ((nearest.x - b.x) / bestDist) * pullForce;
             fy += ((nearest.y - b.y) / bestDist) * pullForce;
           }
@@ -349,7 +359,7 @@
         ctx.beginPath();
         for (let x = 0; x <= W; x += 24) {
           const y = baseY + Math.sin(x * freq + t * speed + row * 1.3) * amp
-                          + Math.cos(x * 0.022 - t * 0.45 + row) * 1.4;
+            + Math.cos(x * 0.022 - t * 0.45 + row) * 1.4;
           if (x === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
@@ -1031,9 +1041,12 @@
     }
 
     function drawSeaFog() {
-      if (state.levelIndex < 1) return; // Keep Level 1 completely clear
+      const lvlCfg = FC.LEVELS[state.levelIndex];
+      const density = (lvlCfg && typeof lvlCfg.fogDensity === 'number')
+        ? lvlCfg.fogDensity
+        : Math.min(0.68, state.levelIndex * 0.16);
+      if (density <= 0.005) return;
       const t = performance.now() * 0.001;
-      const density = Math.min(0.68, state.levelIndex * 0.16); // Gradually increases L2 -> L5
 
       // Moving translucent sea fog bands drifting over the harbor and targets
       ctx.save();
