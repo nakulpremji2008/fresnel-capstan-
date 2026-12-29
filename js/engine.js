@@ -199,31 +199,241 @@
       }
     }
 
-    function drawBackground() {
-      ctx.save();
-      // Chart frame
-      ctx.fillStyle = '#081826';
+    function drawOceanWaves(t) {
+      // Rich deep-sea gradient
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#0a2538');
+      bg.addColorStop(0.5, '#0c3048');
+      bg.addColorStop(1, '#071b2b');
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
 
-      // Subtle nautical grid
-      ctx.strokeStyle = 'rgba(130, 175, 205, 0.07)';
-      ctx.lineWidth = 1;
-      for (let x = 0; x <= W; x += 50) {
+      // Soft sunlit / moonlit shimmer corridor
+      const shimmer = ctx.createRadialGradient(130, 80, 20, 480, 300, 640);
+      shimmer.addColorStop(0, 'rgba(255, 212, 130, 0.14)');
+      shimmer.addColorStop(0.45, 'rgba(87, 190, 225, 0.06)');
+      shimmer.addColorStop(1, 'rgba(7, 27, 43, 0)');
+      ctx.fillStyle = shimmer;
+      ctx.fillRect(0, 0, W, H);
+
+      // Animated sinusoidal wave crests
+      for (let row = 0; row < 13; row++) {
+        const baseY = 38 + row * 46;
+        const amp = 3.5 + (row % 3) * 1.6;
+        const speed = 0.7 + (row % 4) * 0.18;
+        const freq = 0.011 + (row % 2) * 0.004;
         ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, H);
+        for (let x = 0; x <= W; x += 24) {
+          const y = baseY + Math.sin(x * freq + t * speed + row * 1.3) * amp
+                          + Math.cos(x * 0.022 - t * 0.45 + row) * 1.4;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = row % 3 === 0 ? 'rgba(135, 215, 240, 0.16)' : 'rgba(90, 175, 210, 0.09)';
+        ctx.lineWidth = row % 3 === 0 ? 2 : 1.3;
         ctx.stroke();
       }
-      for (let y = 0; y <= H; y += 50) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(W, y);
-        ctx.stroke();
+    }
+
+    function drawDockPier(x, y, w, h, horizontal) {
+      ctx.save();
+      // Drop shadow on water
+      ctx.fillStyle = 'rgba(2, 10, 18, 0.45)';
+      ctx.fillRect(x + 6, y + 8, w, h);
+
+      // Timber base
+      const wood = ctx.createLinearGradient(x, y, x + (horizontal ? 0 : w), y + (horizontal ? h : 0));
+      wood.addColorStop(0, '#6e4c2e');
+      wood.addColorStop(0.5, '#593b21');
+      wood.addColorStop(1, '#3f2815');
+      ctx.fillStyle = wood;
+      ctx.fillRect(x, y, w, h);
+
+      // Planks
+      ctx.strokeStyle = 'rgba(25, 14, 6, 0.5)';
+      ctx.lineWidth = 1.5;
+      if (horizontal) {
+        for (let px = x + 14; px < x + w; px += 14) {
+          ctx.beginPath();
+          ctx.moveTo(px, y);
+          ctx.lineTo(px, y + h);
+          ctx.stroke();
+        }
+      } else {
+        for (let py = y + 14; py < y + h; py += 14) {
+          ctx.beginPath();
+          ctx.moveTo(x, py);
+          ctx.lineTo(x + w, py);
+          ctx.stroke();
+        }
       }
 
-      // Faint compass rose in background
+      // Edge trim & brass bollards
+      ctx.strokeStyle = '#8b623c';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, w, h);
+
+      const postPositions = horizontal
+        ? [[x + 14, y + 8], [x + w - 14, y + 8], [x + 14, y + h - 8], [x + w - 14, y + h - 8]]
+        : [[x + 8, y + 14], [x + w - 8, y + 14], [x + 8, y + h - 14], [x + w - 8, y + h - 14]];
+      for (let i = 0; i < postPositions.length; i++) {
+        const [bx, by] = postPositions[i];
+        ctx.fillStyle = '#2b1b0e';
+        ctx.beginPath();
+        ctx.arc(bx, by, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#d4a654';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawCargoBarge(cx, cy, angle, t, seed) {
+      const bobY = Math.sin(t * 1.4 + seed) * 2.5;
+      const sway = Math.sin(t * 0.9 + seed) * 0.025;
+      ctx.save();
+      ctx.translate(cx, cy + bobY);
+      ctx.rotate(angle + sway);
+
+      // Gentle wake foam around hull
+      ctx.strokeStyle = 'rgba(180, 232, 248, ' + (0.16 + 0.06 * Math.sin(t * 2 + seed)) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 56, 23, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Hull shadow
+      ctx.fillStyle = 'rgba(2, 10, 18, 0.42)';
+      ctx.beginPath();
+      ctx.moveTo(-44, -14 + 6);
+      ctx.lineTo(36, -14 + 6);
+      ctx.lineTo(50, 0 + 6);
+      ctx.lineTo(36, 14 + 6);
+      ctx.lineTo(-44, 14 + 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Iron/wood hull
+      ctx.fillStyle = '#334654';
+      ctx.strokeStyle = '#1b2730';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-44, -14);
+      ctx.lineTo(36, -14);
+      ctx.lineTo(50, 0);
+      ctx.lineTo(36, 14);
+      ctx.lineTo(-44, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Deck
+      ctx.fillStyle = '#5c4128';
+      ctx.fillRect(-38, -10, 68, 20);
+
+      // Cargo crates
+      ctx.fillStyle = '#9c6f3e';
+      ctx.fillRect(-30, -8, 18, 16);
+      ctx.strokeStyle = '#4a3118';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-30, -8, 18, 16);
+
+      ctx.fillStyle = '#3b6d7c';
+      ctx.fillRect(-8, -7, 16, 14);
+      ctx.strokeRect(-8, -7, 16, 14);
+
+      ctx.fillStyle = '#b45a46';
+      ctx.fillRect(12, -7, 14, 14);
+      ctx.strokeRect(12, -7, 14, 14);
+
+      ctx.restore();
+    }
+
+    function drawLighthouse(x, y, t) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Rocky headland foam
+      const foamR = 52 + Math.sin(t * 1.8) * 3;
+      ctx.strokeStyle = 'rgba(200, 240, 255, 0.2)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, foamR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rocky base
+      ctx.fillStyle = '#2d3b45';
+      ctx.strokeStyle = '#192229';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-42, 6);
+      ctx.lineTo(-28, -32);
+      ctx.lineTo(8, -40);
+      ctx.lineTo(36, -18);
+      ctx.lineTo(40, 14);
+      ctx.lineTo(10, 34);
+      ctx.lineTo(-30, 30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Soft rotating lighthouse sweep
+      ctx.save();
+      ctx.rotate(t * 0.45);
+      const beam = ctx.createRadialGradient(0, 0, 8, 0, 0, 140);
+      beam.addColorStop(0, 'rgba(255, 224, 150, 0.28)');
+      beam.addColorStop(1, 'rgba(255, 224, 150, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 140, -0.28, 0.28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Tower shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.beginPath();
+      ctx.arc(4, 6, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Red/white striped Fresnel tower top-down
+      ctx.fillStyle = '#e8e4dc';
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#c84b3b';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Brass lantern gallery & warm glowing glass
+      ctx.fillStyle = '#d4a654';
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffe18c';
+      ctx.shadowColor = '#ffbd59';
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawBackground() {
+      const t = performance.now() * 0.001;
+      drawOceanWaves(t);
+
+      // Subtle compass rose etched into the harbor water
+      ctx.save();
       ctx.translate(W / 2, H / 2);
-      ctx.strokeStyle = 'rgba(212, 166, 84, 0.08)';
+      ctx.strokeStyle = 'rgba(212, 166, 84, 0.09)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(0, 0, 190, 0, Math.PI * 2);
@@ -240,18 +450,26 @@
       }
       ctx.restore();
 
+      // Harbor wooden docks framing the edges (clear of puzzle centers)
+      drawDockPier(0, H - 30, W, 30, true);
+      drawDockPier(0, 0, 210, 26, true);
+      drawDockPier(W - 26, 120, 26, 360, false);
+
+      // Moored cargo barges gently bobbing in the harbor corners
+      drawCargoBarge(890, 72, -0.08, t, 0.5);
+      drawCargoBarge(170, 540, 0.06, t, 2.1);
+
+      // Iconic coastal lighthouse headland
+      drawLighthouse(58, 68, t);
+
       // Brass chart border
-      ctx.strokeStyle = 'rgba(212, 166, 84, 0.25)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(212, 166, 84, 0.35)';
+      ctx.lineWidth = 2.5;
       ctx.strokeRect(1, 1, W - 2, H - 2);
     }
 
     function drawLinks() {
       const drawn = Object.create(null);
-      ctx.save();
-      ctx.setLineDash([7, 7]);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = 'rgba(212, 166, 84, 0.35)';
       for (let i = 0; i < state.capstans.length; i++) {
         const a = state.capstans[i];
         for (let j = 0; j < a.links.length; j++) {
@@ -260,13 +478,41 @@
           const key = a.id < b.id ? a.id + ':' + b.id : b.id + ':' + a.id;
           if (drawn[key]) continue;
           drawn[key] = true;
+
+          // Draw heavy iron-link anchor chain between coupled capstans
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy);
+          const angle = Math.atan2(dy, dx);
+          const linkStep = 14;
+          const count = Math.max(1, Math.floor(dist / linkStep));
+
+          ctx.save();
+          // Shadow under chain
+          ctx.strokeStyle = 'rgba(2, 10, 18, 0.45)';
+          ctx.lineWidth = 5;
           ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
+          ctx.moveTo(a.x + 2, a.y + 4);
+          ctx.lineTo(b.x + 2, b.y + 4);
           ctx.stroke();
+
+          for (let k = 1; k < count; k++) {
+            const frac = k / count;
+            const lx = a.x + dx * frac;
+            const ly = a.y + dy * frac;
+            ctx.save();
+            ctx.translate(lx, ly);
+            ctx.rotate(angle);
+            ctx.strokeStyle = k % 2 === 0 ? '#a9b6c2' : '#d4a654';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 5.5, 2.8, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+          ctx.restore();
         }
       }
-      ctx.restore();
     }
 
     function drawWallsAndShutters() {
