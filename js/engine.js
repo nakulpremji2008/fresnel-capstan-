@@ -103,6 +103,8 @@
       state.levelIndex = safeIdx;
       state.moves = 0;
       state.won = false;
+      state.lost = false;
+      state.phase = 'playing';
       state.undoStack = [];
       state.emitters = lvl.emitters.map((e) => new FC.Emitter(e));
       state.receivers = lvl.receivers.map((r) => new FC.Receiver(r));
@@ -126,6 +128,7 @@
       lastTrace = FC.Physics.traceOpticalSystem(state);
       if (ui) {
         ui.hideWin();
+        if (ui.hideLose) ui.hideLose();
         ui.updateHUD(state);
       }
     }
@@ -218,10 +221,12 @@
     function update(dt) {
       if (state.paused) return;
       // Fog deadline countdown for timed harbor levels
-      if (!state.won && typeof state.fogTimer === 'number') {
+      if (!state.won && !state.lost && typeof state.fogTimer === 'number') {
         state.fogTimer = Math.max(0, state.fogTimer - dt);
         if (state.fogTimer <= 0) {
-          resetLevel();
+          state.lost = true;
+          state.phase = 'lost';
+          if (ui && ui.showLose) ui.showLose(state);
           return;
         }
       }

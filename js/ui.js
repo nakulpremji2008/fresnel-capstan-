@@ -206,6 +206,11 @@
     const btnReplay = document.getElementById('btn-replay');
     const btnNext = document.getElementById('btn-next');
 
+    const loseOverlay = document.getElementById('lose-overlay');
+    const loseTitle = document.getElementById('lose-title');
+    const btnLoseRetry = document.getElementById('btn-lose-retry');
+    const btnLoseMenu = document.getElementById('btn-lose-menu');
+
     const levelsOverlay = document.getElementById('levels-overlay');
     const levelGrid = document.getElementById('level-grid');
     const btnCloseLevels = document.getElementById('btn-close-levels');
@@ -341,6 +346,14 @@
       hideWin();
       engine.nextLevel();
     });
+    btnLoseRetry.addEventListener('click', () => {
+      hideLose();
+      engine.resetLevel();
+    });
+    btnLoseMenu.addEventListener('click', () => {
+      hideLose();
+      showMenu();
+    });
 
     levelsOverlay.addEventListener('click', (evt) => {
       if (evt.target === levelsOverlay) hideLevelSelect();
@@ -428,6 +441,16 @@
       winOverlay.classList.add('hidden');
     }
 
+    function showLose(state) {
+      const lvl = FC.LEVELS[state.levelIndex];
+      loseTitle.textContent = lvl.name + ' Failed';
+      loseOverlay.classList.remove('hidden');
+    }
+
+    function hideLose() {
+      loseOverlay.classList.add('hidden');
+    }
+
     function showLevelSelect() {
       levelGrid.innerHTML = '';
       FC.LEVELS.forEach((lvl, idx) => {
@@ -475,6 +498,8 @@
       hidePause,
       showWin,
       hideWin,
+      showLose,
+      hideLose,
       showLevelSelect,
       hideLevelSelect,
       computeStars
