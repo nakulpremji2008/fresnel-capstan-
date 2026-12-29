@@ -75,10 +75,30 @@
     const elBeacons = document.getElementById('stat-beacons');
     const elHint = document.getElementById('hint-text');
 
+    const btnMenu = document.getElementById('btn-menu');
     const btnUndo = document.getElementById('btn-undo');
     const btnReset = document.getElementById('btn-reset');
     const btnLevels = document.getElementById('btn-levels');
     const btnSound = document.getElementById('btn-sound');
+
+    const menuOverlay = document.getElementById('menu-overlay');
+    const menuPlay = document.getElementById('menu-play');
+    const menuLevels = document.getElementById('menu-levels');
+    const menuInstructions = document.getElementById('menu-instructions');
+    const menuSettings = document.getElementById('menu-settings');
+    const menuSound = document.getElementById('menu-sound');
+
+    const instructionsOverlay = document.getElementById('instructions-overlay');
+    const btnCloseInstructions = document.getElementById('btn-close-instructions');
+    const btnInstructionsOk = document.getElementById('btn-instructions-ok');
+
+    const settingsOverlay = document.getElementById('settings-overlay');
+    const btnCloseSettings = document.getElementById('btn-close-settings');
+    const btnSettingsOk = document.getElementById('btn-settings-ok');
+    const setSound = document.getElementById('set-sound');
+    const setHints = document.getElementById('set-hints');
+    const btnClearProgress = document.getElementById('btn-clear-progress');
+    const hintBar = document.getElementById('hint-bar');
 
     const winOverlay = document.getElementById('win-overlay');
     const winTitle = document.getElementById('win-title');
@@ -93,13 +113,68 @@
 
     const sound = createSound();
 
+    function syncSoundUI(on) {
+      btnSound.textContent = on ? 'SFX: On' : 'SFX: Off';
+      menuSound.textContent = on ? 'Sound: On' : 'Sound: Off';
+      setSound.checked = on;
+    }
+
+    function showMenu() {
+      hideWin();
+      hideLevelSelect();
+      instructionsOverlay.classList.add('hidden');
+      settingsOverlay.classList.add('hidden');
+      menuOverlay.classList.remove('hidden');
+    }
+
+    function hideMenu() {
+      menuOverlay.classList.add('hidden');
+    }
+
+    btnMenu.addEventListener('click', () => showMenu());
     btnUndo.addEventListener('click', () => engine.undo());
     btnReset.addEventListener('click', () => engine.resetLevel());
     btnLevels.addEventListener('click', () => showLevelSelect());
     btnCloseLevels.addEventListener('click', () => hideLevelSelect());
-    btnSound.addEventListener('click', () => {
-      const on = sound.toggle();
-      btnSound.textContent = on ? 'SFX: On' : 'SFX: Off';
+    btnSound.addEventListener('click', () => syncSoundUI(sound.toggle()));
+
+    menuPlay.addEventListener('click', () => {
+      hideMenu();
+      engine.loadLevel(engine.state.levelIndex);
+    });
+    menuLevels.addEventListener('click', () => {
+      showLevelSelect();
+    });
+    menuInstructions.addEventListener('click', () => {
+      instructionsOverlay.classList.remove('hidden');
+    });
+    menuSettings.addEventListener('click', () => {
+      settingsOverlay.classList.remove('hidden');
+    });
+    menuSound.addEventListener('click', () => syncSoundUI(sound.toggle()));
+
+    btnCloseInstructions.addEventListener('click', () => instructionsOverlay.classList.add('hidden'));
+    btnInstructionsOk.addEventListener('click', () => instructionsOverlay.classList.add('hidden'));
+    instructionsOverlay.addEventListener('click', (evt) => {
+      if (evt.target === instructionsOverlay) instructionsOverlay.classList.add('hidden');
+    });
+
+    btnCloseSettings.addEventListener('click', () => settingsOverlay.classList.add('hidden'));
+    btnSettingsOk.addEventListener('click', () => settingsOverlay.classList.add('hidden'));
+    settingsOverlay.addEventListener('click', (evt) => {
+      if (evt.target === settingsOverlay) settingsOverlay.classList.add('hidden');
+    });
+    setSound.addEventListener('change', () => {
+      if (setSound.checked !== sound.isEnabled()) syncSoundUI(sound.toggle());
+    });
+    setHints.addEventListener('change', () => {
+      hintBar.style.display = setHints.checked ? '' : 'none';
+    });
+    btnClearProgress.addEventListener('click', () => {
+      engine.state.bestStars = {};
+      sound.playClick();
+      btnClearProgress.textContent = 'Cleared!';
+      setTimeout(() => { btnClearProgress.textContent = 'Reset Progress'; }, 1200);
     });
 
     btnReplay.addEventListener('click', () => {
@@ -162,6 +237,7 @@
           '<span class="name">' + lvl.name + '</span>' +
           '<span class="meta">Par ' + lvl.par + ' · ' + starStr + '</span>';
         tile.addEventListener('click', () => {
+          hideMenu();
           hideLevelSelect();
           hideWin();
           engine.loadLevel(idx);
@@ -178,6 +254,8 @@
     return {
       sound,
       updateHUD,
+      showMenu,
+      hideMenu,
       showWin,
       hideWin,
       showLevelSelect,

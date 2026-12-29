@@ -37,6 +37,7 @@
       </div>
 
       <div class="actions">
+        <button id="btn-menu" title="Main Menu">Menu</button>
         <button id="btn-undo" title="Undo (Z)">Undo</button>
         <button id="btn-reset" title="Reset Level (R)">Reset</button>
         <button id="btn-levels" title="Select Level">Levels</button>
@@ -49,6 +50,82 @@
 
       <div id="hint-bar">
         <span id="hint-text">Drag a brass capstan wheel (or click it) to rotate its Fresnel mirror and guide the beam into the beacon.</span>
+      </div>
+
+      <!-- Main Menu Overlay -->
+      <div id="menu-overlay" class="overlay menu-bg" role="dialog" aria-modal="true">
+        <div class="menu-lighthouse" aria-hidden="true">
+          <div class="lh-beam"></div>
+          <div class="lh-lantern"></div>
+          <div class="lh-tower"></div>
+          <div class="lh-rock"></div>
+        </div>
+        <div class="menu-card">
+          <p class="eyebrow">HARBOR OPTICAL PUZZLE</p>
+          <h2 class="menu-title">G1167: Fresnel Capstan</h2>
+          <p class="menu-sub">Rotate brass capstan mirrors, split Fresnel prisms, and light every harbor beacon.</p>
+          <div class="menu-buttons">
+            <button id="menu-play" class="primary menu-btn">Play</button>
+            <button id="menu-levels" class="menu-btn">Level Selection</button>
+            <button id="menu-instructions" class="menu-btn">Instructions</button>
+            <button id="menu-settings" class="menu-btn">Settings</button>
+            <button id="menu-sound" class="menu-btn">Sound: On</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Instructions Overlay -->
+      <div id="instructions-overlay" class="overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-card wide">
+          <div class="modal-header">
+            <div>
+              <p class="eyebrow">NAVIGATOR'S MANUAL</p>
+              <h2>Instructions</h2>
+            </div>
+            <button id="btn-close-instructions" class="icon-btn" aria-label="Close">✕</button>
+          </div>
+          <ul class="instructions-list">
+            <li><strong>Rotate Capstans:</strong> Click a brass wheel to turn it clockwise, or drag around it for smooth aiming.</li>
+            <li><strong>Fine Aim:</strong> Use the mouse wheel, or press <strong>← / →</strong> or <strong>Q / E</strong> to nudge the selected wheel.</li>
+            <li><strong>Anchor Chains:</strong> Wheels linked by iron-and-brass chains counter-rotate together.</li>
+            <li><strong>Fresnel Prisms:</strong> White beams split into <em>amber</em> and <em>cyan</em> rays that must light matching beacons.</li>
+            <li><strong>Tide Shutters:</strong> Power dashed relay rings to lift harbor shutters blocking another beam.</li>
+            <li><strong>Shortcuts:</strong> <strong>Z</strong> undo · <strong>R</strong> reset sector · <strong>N / P</strong> next or previous sector.</li>
+          </ul>
+          <div class="modal-actions">
+            <button id="btn-instructions-ok" class="primary">Got It</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings Overlay -->
+      <div id="settings-overlay" class="overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <p class="eyebrow">STATION CONTROLS</p>
+              <h2>Settings</h2>
+            </div>
+            <button id="btn-close-settings" class="icon-btn" aria-label="Close">✕</button>
+          </div>
+          <div class="settings-list">
+            <label class="setting-row">
+              <span>Sound Effects</span>
+              <input type="checkbox" id="set-sound" checked />
+            </label>
+            <label class="setting-row">
+              <span>Show Hint Bar</span>
+              <input type="checkbox" id="set-hints" checked />
+            </label>
+            <div class="setting-row">
+              <span>Saved Sector Stars</span>
+              <button id="btn-clear-progress" class="secondary">Reset Progress</button>
+            </div>
+          </div>
+          <div class="modal-actions" style="margin-top:18px;">
+            <button id="btn-settings-ok" class="primary">Done</button>
+          </div>
+        </div>
       </div>
 
       <!-- Win Overlay -->
