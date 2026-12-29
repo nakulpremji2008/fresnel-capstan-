@@ -588,3 +588,67 @@ button.icon-btn {
   background: rgba(7, 19, 30, 0.72);
   border-color: rgba(142, 165, 184, 0.12);
 }
+
+/* Responsive breakpoints: laptop, tablet & mobile */
+@media (max-width: 1024px) {
+  #hud-top {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .brand {
+    min-width: auto;
+  }
+  .stats {
+    order: 3;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+  .stat-box {
+    min-width: 58px;
+    padding: 4px 8px;
+  }
+  .stat-box .value {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .brand h1 {
+    font-size: 13px;
+  }
+  .actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .actions button {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+  .stat-box {
+    min-width: 52px;
+    padding: 3px 6px;
+  }
+  .stat-box .label {
+    font-size: 8px;
+  }
+  .stat-box .value {
+    font-size: 11px;
+  }
+  .touch-btns button {
+    padding: 8px 14px;
+    font-size: 14px;
+  }
+  .menu-card {
+    padding: 24px 18px;
+  }
+  .menu-title {
+    font-size: 22px;
+  }
+  #hud-bottom {
+    padding: 6px 10px;
+  }
+}
