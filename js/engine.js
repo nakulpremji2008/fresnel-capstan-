@@ -109,6 +109,7 @@
       state.walls = lvl.walls.map((w) => new FC.Wall(w));
       state.shutters = lvl.shutters.map((s) => new FC.Shutter(s));
       state.selectedId = state.capstans[0] ? state.capstans[0].id : null;
+      state.fogTimer = typeof lvl.fogDeadline === 'number' ? lvl.fogDeadline : null;
       winTimer = 0;
       particles = [];
 
@@ -206,6 +207,14 @@
 
     function update(dt) {
       if (state.paused) return;
+      // Fog deadline countdown for timed harbor levels
+      if (!state.won && typeof state.fogTimer === 'number') {
+        state.fogTimer = Math.max(0, state.fogTimer - dt);
+        if (state.fogTimer <= 0) {
+          resetLevel();
+          return;
+        }
+      }
       // Smoothly ease capstan angles toward target
       const lerp = 1 - Math.exp(-16 * dt);
       for (let i = 0; i < state.capstans.length; i++) {
@@ -605,8 +614,11 @@
         drawDockPier(W - 26, 120, 26, 360, false);
       }
 
-      // Moored cargo barges (Level 1 tutorial shows 1 barge; later levels show 2)
-      const bargeCount = state.levelIndex === 0 ? 1 : state.barges.length;
+      // Moored cargo barges (respect per-level bargeCount or Level 1 tutorial = 1 barge)
+      const lvlCfg = FC.LEVELS[state.levelIndex];
+      const bargeCount = (lvlCfg && typeof lvlCfg.bargeCount === 'number')
+        ? lvlCfg.bargeCount
+        : (state.levelIndex === 0 ? 1 : state.barges.length);
       for (let i = 0; i < bargeCount; i++) {
         const b = state.barges[i];
         drawCargoBarge(b.x, b.y, b.angle + b.vx * 0.015, t, b.seed);
@@ -624,7 +636,11 @@
     function drawLinks() {
       const t = performance.now() * 0.001;
       // Dynamic catenary anchor chains connecting moored cargo barges to nearest capstans
-      const barges = state.levelIndex === 0 ? [state.barges[0]] : state.barges;
+      const lvlCfg = FC.LEVELS[state.levelIndex];
+      const bargeCount = (lvlCfg && typeof lvlCfg.bargeCount === 'number')
+        ? lvlCfg.bargeCount
+        : (state.levelIndex === 0 ? 1 : state.barges.length);
+      const barges = state.barges.slice(0, bargeCount);
       for (let bIdx = 0; bIdx < barges.length; bIdx++) {
         const barge = barges[bIdx];
         let nearest = null;
@@ -1053,6 +1069,27 @@
       ctx.closePath();
       ctx.fill();
       ctx.restore();
+
+      // Fog deadline badge drawn inside the canvas when active
+      if (typeof state.fogTimer === 'number') {
+        const secs = Math.ceil(state.fogTimer);
+        const urgent = secs <= 15;
+        ctx.save();
+        ctx.fillStyle = 'rgba(7, 19, 30, 0.82)';
+        ctx.strokeStyle = urgent ? '#ff6b7a' : 'rgba(212, 166, 84, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(W / 2 - 92, 14, 184, 30, 15);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = urgent ? '#ff6b7a' : '#f0cf85';
+        ctx.font = 'bold 13px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('FOG DEADLINE: ' + secs + 's', W / 2, 29);
+        ctx.restore();
+      }
     }
 
     function render() {

@@ -27,21 +27,23 @@
       name: 'Dual Bearing',
       difficulty: 'Medium',
       par: 5,
-      current: { angleDeg: 155, strength: 26, pulseFreq: 0.85, pulseAmp: 10 },
-      hint: 'Two independent capstans. Steer the beam north at the first wheel, then east into the harbor beacon.',
+      fogDeadline: 75,
+      bargeCount: 1,
+      current: { angleDeg: 155, strength: 30, pulseFreq: 0.95, pulseAmp: 12 },
+      hint: 'Align the 3-node chain network through moving fog bands and light the dock beacon before the fog deadline.',
       emitters: [
-        { id: 'em1', x: 120, y: 440, angle: 0, color: 'amber' }
+        { id: 'em1', x: 110, y: 450, angle: 0, color: 'amber' }
       ],
       receivers: [
-        { id: 'r1', x: 840, y: 160, color: 'amber' }
+        { id: 'r1', x: 850, y: 450, color: 'amber' }
       ],
       capstans: [
-        { id: 'c1', x: 460, y: 440, angle: 75, stepDeg: 15 },
-        { id: 'c2', x: 460, y: 160, angle: 90, stepDeg: 15 }
+        { id: 'c1', x: 360, y: 450, angle: 90, stepDeg: 15, links: [{ id: 'c2', ratio: -1 }] },
+        { id: 'c2', x: 360, y: 160, angle: 180, stepDeg: 15, links: [{ id: 'c1', ratio: -1 }] },
+        { id: 'c3', x: 740, y: 160, angle: 0, stepDeg: 15 }
       ],
       walls: [
-        { x1: 630, y1: 300, x2: 630, y2: 560 },
-        { x1: 220, y1: 260, x2: 360, y2: 260 }
+        { x1: 550, y1: 310, x2: 550, y2: 560 }
       ],
       shutters: []
     },
