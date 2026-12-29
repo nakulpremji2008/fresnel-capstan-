@@ -306,6 +306,69 @@
           b.vx *= 0.5;
           b.vy *= 0.5;
         }
+
+        // Solid collision: playable area & harbor docks
+        const bRad = 36;
+        const minX = 44;
+        const maxX = state.levelIndex > 0 ? W - 56 : W - 44;
+        const minY = state.levelIndex > 0 ? 52 : 40;
+        const maxY = H - 56;
+        if (b.x < minX) { b.x = minX; b.vx = Math.abs(b.vx) * 0.4; particles.push(new FC.Particle(b.x - bRad * 0.5, b.y, 28, (Math.random() - 0.5) * 20, 'cyan', 0.25)); }
+        if (b.x > maxX) { b.x = maxX; b.vx = -Math.abs(b.vx) * 0.4; particles.push(new FC.Particle(b.x + bRad * 0.5, b.y, -28, (Math.random() - 0.5) * 20, 'cyan', 0.25)); }
+        if (b.y < minY) { b.y = minY; b.vy = Math.abs(b.vy) * 0.4; particles.push(new FC.Particle(b.x, b.y - 16, (Math.random() - 0.5) * 20, 28, 'cyan', 0.25)); }
+        if (b.y > maxY) { b.y = maxY; b.vy = -Math.abs(b.vy) * 0.4; particles.push(new FC.Particle(b.x, b.y + 16, (Math.random() - 0.5) * 20, -28, 'cyan', 0.25)); }
+
+        // Solid collision: stationary reef walls / obstacles (circle vs segment)
+        for (let wIdx = 0; wIdx < state.walls.length; wIdx++) {
+          const w = state.walls[wIdx];
+          const wx = w.x2 - w.x1;
+          const wy = w.y2 - w.y1;
+          const wLen2 = wx * wx + wy * wy || 1;
+          const proj = Math.max(0, Math.min(1, ((b.x - w.x1) * wx + (b.y - w.y1) * wy) / wLen2));
+          const cx = w.x1 + wx * proj;
+          const cy = w.y1 + wy * proj;
+          const cdx = b.x - cx;
+          const cdy = b.y - cy;
+          const cDist = Math.hypot(cdx, cdy);
+          const minSep = bRad + (w.thickness || 10) * 0.5;
+          if (cDist > 0.001 && cDist < minSep) {
+            const nx = cdx / cDist;
+            const ny = cdy / cDist;
+            b.x = cx + nx * minSep;
+            b.y = cy + ny * minSep;
+            const vn = b.vx * nx + b.vy * ny;
+            if (vn < 0) {
+              b.vx -= 1.35 * vn * nx;
+              b.vy -= 1.35 * vn * ny;
+              particles.push(new FC.Particle(cx, cy, nx * 35, ny * 35, 'amber', 0.3));
+            }
+          }
+        }
+      }
+
+      // Solid collision: barge-to-barge separation
+      for (let i = 0; i < state.barges.length; i++) {
+        for (let j = i + 1; j < state.barges.length; j++) {
+          const a = state.barges[i];
+          const b = state.barges[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const d = Math.hypot(dx, dy);
+          const minSep = 82;
+          if (d > 0.001 && d < minSep) {
+            const nx = dx / d;
+            const ny = dy / d;
+            const overlap = (minSep - d) * 0.5;
+            a.x -= nx * overlap;
+            a.y -= ny * overlap;
+            b.x += nx * overlap;
+            b.y += ny * overlap;
+            a.vx -= nx * 0.4;
+            a.vy -= ny * 0.4;
+            b.vx += nx * 0.4;
+            b.vy += ny * 0.4;
+          }
+        }
       }
 
       spawnSparks(dt);
