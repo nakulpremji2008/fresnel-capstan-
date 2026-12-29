@@ -68,29 +68,28 @@
       shutters: []
     },
     {
-      name: 'Tide Shutter',
+      name: 'Harbor Passage',
       difficulty: 'Expert',
-      par: 3,
-      current: { angleDeg: 90, strength: 42, pulseFreq: 1.35, pulseAmp: 16 },
-      hint: 'Light the amber relay ring first to lift the tide shutter blocking the cyan lighthouse beam.',
+      par: 4,
+      bargeCount: 1,
+      fogDeadline: 120,
+      current: { angleDeg: 90, strength: 24, pulseFreq: 0.7, pulseAmp: 8 },
+      hint: 'Guide the single beam past the stationary reef obstacles through light fog to reach the destination dock.',
       emitters: [
-        { id: 'em1', x: 120, y: 150, angle: 0, color: 'amber' },
-        { id: 'em2', x: 120, y: 310, angle: 0, color: 'cyan' }
+        { id: 'em1', x: 110, y: 170, angle: 0, color: 'amber' }
       ],
       receivers: [
-        { id: 'relay1', x: 460, y: 470, color: 'amber', triggersShutter: 's1' },
-        { id: 'r2', x: 850, y: 310, color: 'cyan' }
+        { id: 'r1', x: 850, y: 420, color: 'amber' }
       ],
       capstans: [
-        { id: 'c1', x: 460, y: 150, angle: 0, stepDeg: 15 }
+        { id: 'c1', x: 420, y: 170, angle: 0, stepDeg: 15 },
+        { id: 'c2', x: 420, y: 420, angle: 90, stepDeg: 15 }
       ],
       walls: [
-        { x1: 600, y1: 40, x2: 600, y2: 245 },
-        { x1: 600, y1: 375, x2: 600, y2: 560 }
+        { x1: 600, y1: 110, x2: 600, y2: 290 },
+        { x1: 250, y1: 310, x2: 250, y2: 490 }
       ],
-      shutters: [
-        { id: 's1', x1: 600, y1: 245, x2: 600, y2: 375, color: 'amber' }
-      ]
+      shutters: []
     },
     {
       name: 'G1167: Grand Capstan',
