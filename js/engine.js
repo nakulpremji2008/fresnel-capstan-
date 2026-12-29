@@ -598,13 +598,16 @@
       }
       ctx.restore();
 
-      // Harbor wooden docks framing the edges (clear of puzzle centers)
+      // Harbor wooden docks (Level 1 tutorial features 1 main dock; later levels add side piers)
       drawDockPier(0, H - 30, W, 30, true);
-      drawDockPier(0, 0, 210, 26, true);
-      drawDockPier(W - 26, 120, 26, 360, false);
+      if (state.levelIndex > 0) {
+        drawDockPier(0, 0, 210, 26, true);
+        drawDockPier(W - 26, 120, 26, 360, false);
+      }
 
-      // Moored cargo barges driven by 2D physics (mass, momentum, ocean current & capstan pull)
-      for (let i = 0; i < state.barges.length; i++) {
+      // Moored cargo barges (Level 1 tutorial shows 1 barge; later levels show 2)
+      const bargeCount = state.levelIndex === 0 ? 1 : state.barges.length;
+      for (let i = 0; i < bargeCount; i++) {
         const b = state.barges[i];
         drawCargoBarge(b.x, b.y, b.angle + b.vx * 0.015, t, b.seed);
       }
@@ -621,7 +624,7 @@
     function drawLinks() {
       const t = performance.now() * 0.001;
       // Dynamic catenary anchor chains connecting moored cargo barges to nearest capstans
-      const barges = state.barges;
+      const barges = state.levelIndex === 0 ? [state.barges[0]] : state.barges;
       for (let bIdx = 0; bIdx < barges.length; bIdx++) {
         const barge = barges[bIdx];
         let nearest = null;

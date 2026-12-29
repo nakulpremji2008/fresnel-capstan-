@@ -5,23 +5,22 @@
 
   FC.LEVELS = [
     {
-      name: 'First Light',
+      name: 'First Light (Tutorial)',
       difficulty: 'Easy',
       par: 3,
-      current: { angleDeg: 15, strength: 16, pulseFreq: 0.6, pulseAmp: 6 },
-      hint: 'Drag or click the brass capstan wheel to rotate its mirror and reflect the amber beam into the beacon.',
+      current: { angleDeg: 15, strength: 14, pulseFreq: 0.5, pulseAmp: 4 },
+      hint: 'Tutorial: Drag or click Capstan A to rotate both chain-linked wheels and steer the beam into the beacon.',
       emitters: [
-        { id: 'em1', x: 140, y: 300, angle: 0, color: 'amber' }
+        { id: 'em1', x: 140, y: 420, angle: 0, color: 'amber' }
       ],
       receivers: [
-        { id: 'r1', x: 500, y: 120, color: 'amber' }
+        { id: 'r1', x: 820, y: 180, color: 'amber' }
       ],
       capstans: [
-        { id: 'c1', x: 500, y: 300, angle: 90, stepDeg: 15 }
+        { id: 'c1', x: 480, y: 420, angle: 90, stepDeg: 15, links: [{ id: 'c2', ratio: 1 }] },
+        { id: 'c2', x: 480, y: 180, angle: 90, stepDeg: 15, links: [{ id: 'c1', ratio: 1 }] }
       ],
-      walls: [
-        { x1: 280, y1: 110, x2: 280, y2: 220 }
-      ],
+      walls: [],
       shutters: []
     },
     {
