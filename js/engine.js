@@ -47,6 +47,8 @@
       moves: 0,
       won: false,
       paused: false,
+      ratchetEngaged: true,
+      pullForceScale: 1.0,
       selectedId: null,
       hoveredId: null,
       emitters: [],
@@ -260,7 +262,7 @@
         if (nearest && bestDist > 1) {
           const pull = Math.min(1, Math.abs(nearest.targetAngle - nearest.angle) / 10);
           if (pull > 0.02) {
-            const pullForce = pull * 210;
+            const pullForce = pull * 210 * state.pullForceScale;
             fx += ((nearest.x - b.x) / bestDist) * pullForce;
             fy += ((nearest.y - b.y) / bestDist) * pullForce;
           }

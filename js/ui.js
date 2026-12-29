@@ -81,6 +81,11 @@
     const btnReset = document.getElementById('btn-reset');
     const btnLevels = document.getElementById('btn-levels');
     const btnSound = document.getElementById('btn-sound');
+    const btnRotCcw = document.getElementById('btn-rot-ccw');
+    const btnRotCw = document.getElementById('btn-rot-cw');
+    const btnRatchet = document.getElementById('btn-ratchet');
+    const pullForceInput = document.getElementById('pull-force');
+    const pullForceVal = document.getElementById('pull-force-val');
 
     const pauseOverlay = document.getElementById('pause-overlay');
     const btnResume = document.getElementById('btn-resume');
@@ -172,6 +177,34 @@
     btnLevels.addEventListener('click', () => showLevelSelect());
     btnCloseLevels.addEventListener('click', () => hideLevelSelect());
     btnSound.addEventListener('click', () => syncSoundUI(sound.toggle()));
+
+    function nudgeSelected(sign) {
+      if (engine.state.won || engine.state.paused) return;
+      const cap = engine.getCapstanById(engine.state.selectedId) || engine.state.capstans[0];
+      if (!cap) return;
+      const step = engine.state.ratchetEngaged ? (cap.stepDeg || 15) : 5;
+      engine.setSelected(cap.id);
+      engine.pushUndo();
+      engine.applyRotation(cap.id, sign * step, true);
+    }
+
+    function toggleRatchet() {
+      engine.state.ratchetEngaged = !engine.state.ratchetEngaged;
+      btnRatchet.textContent = engine.state.ratchetEngaged ? 'Ratchet: On' : 'Ratchet: Off';
+      sound.playClick();
+    }
+
+    btnRotCcw.addEventListener('click', () => nudgeSelected(-1));
+    btnRotCw.addEventListener('click', () => nudgeSelected(1));
+    btnRatchet.addEventListener('click', () => toggleRatchet());
+    pullForceInput.addEventListener('input', () => {
+      const v = parseFloat(pullForceInput.value) || 1.0;
+      engine.state.pullForceScale = v;
+      pullForceVal.textContent = v.toFixed(1) + '×';
+    });
+    window.addEventListener('keydown', (evt) => {
+      if (evt.key && evt.key.toLowerCase() === 't') toggleRatchet();
+    });
 
     menuPlay.addEventListener('click', () => {
       hideMenu();

@@ -173,7 +173,19 @@
     </main>
 
     <footer id="hud-bottom">
-      <span>Drag or click capstans to rotate · Scroll wheel for fine aim · <strong>←/→</strong> or <strong>Q/E</strong> to nudge selected · <strong>Z</strong> undo · <strong>R</strong> reset</span>
+      <div class="control-strip">
+        <div class="touch-btns">
+          <button id="btn-rot-ccw" title="Rotate Counter-Clockwise (Q / ←)">⟲</button>
+          <button id="btn-rot-cw" title="Rotate Clockwise (E / →)">⟳</button>
+          <button id="btn-ratchet" title="Toggle Ratchet Engagement (T)">Ratchet: On</button>
+        </div>
+        <label class="force-control" title="Adjust capstan pulling force">
+          <span>Pull Force</span>
+          <input type="range" id="pull-force" min="0.5" max="2.0" step="0.1" value="1.0" />
+          <span id="pull-force-val">1.0×</span>
+        </label>
+        <span class="desktop-keys"><strong>Drag/Click</strong> rotate · <strong>Q/E</strong> or <strong>←/→</strong> aim · <strong>Z</strong> undo · <strong>R</strong> reset · <strong>Esc</strong> pause</span>
+      </div>
     </footer>
   </div>
 

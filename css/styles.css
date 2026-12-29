@@ -202,12 +202,56 @@ button.icon-btn {
 }
 
 #hud-bottom {
-  padding: 7px 20px;
+  padding: 8px 16px;
   font-size: 11px;
   color: var(--text-muted);
   background: rgba(7, 19, 30, 0.95);
   border-top: 1px solid rgba(142, 165, 184, 0.14);
-  text-align: center;
+}
+
+.control-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.touch-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.touch-btns button {
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+.force-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-main);
+  font-size: 11px;
+}
+
+.force-control input[type="range"] {
+  width: 92px;
+  accent-color: var(--brass);
+  cursor: pointer;
+}
+
+#pull-force-val {
+  color: var(--brass-bright);
+  font-weight: 700;
+  min-width: 30px;
+}
+
+@media (max-width: 780px) {
+  .desktop-keys {
+    display: none;
+  }
 }
 
 #hud-bottom strong {
