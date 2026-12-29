@@ -6,6 +6,8 @@
   function createSound() {
     let ctx = null;
     let enabled = true;
+    let ambientGain = null;
+    let ambientStarted = false;
 
     function ensure() {
       if (!ctx && (window.AudioContext || window.webkitAudioContext)) {
@@ -15,6 +17,43 @@
       if (ctx && ctx.state === 'suspended') {
         ctx.resume().catch(() => {});
       }
+      if (ctx && !ambientStarted && enabled) {
+        startOceanAmbience();
+      }
+    }
+
+    function startOceanAmbience() {
+      if (!ctx || ambientStarted) return;
+      ambientStarted = true;
+      const bufSize = ctx.sampleRate * 2;
+      const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * 0.4;
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 320;
+
+      // Gentle ocean wave swell LFO
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      lfo.frequency.value = 0.14;
+      lfoGain.gain.value = 140;
+      lfo.connect(lfoGain);
+      lfoGain.connect(filter.frequency);
+
+      ambientGain = ctx.createGain();
+      ambientGain.gain.value = enabled ? 0.045 : 0;
+
+      src.connect(filter);
+      filter.connect(ambientGain);
+      ambientGain.connect(ctx.destination);
+      src.start();
+      lfo.start();
     }
 
     function playClick() {
@@ -22,17 +61,54 @@
       ensure();
       if (!ctx) return;
       const now = ctx.currentTime;
+      // Brass ratchet click
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(210, now);
-      osc.frequency.exponentialRampToValueAtTime(95, now + 0.045);
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(92, now + 0.045);
       gain.gain.setValueAtTime(0.08, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);
       osc.stop(now + 0.055);
+
+      // Subtle metallic chain clink
+      const ch = ctx.createOscillator();
+      const chGain = ctx.createGain();
+      ch.type = 'square';
+      ch.frequency.setValueAtTime(1180, now + 0.01);
+      ch.frequency.exponentialRampToValueAtTime(640, now + 0.04);
+      chGain.gain.setValueAtTime(0.012, now + 0.01);
+      chGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      ch.connect(chGain);
+      chGain.connect(ctx.destination);
+      ch.start(now + 0.01);
+      ch.stop(now + 0.05);
+    }
+
+    function playSplash() {
+      if (!enabled) return;
+      ensure();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const len = Math.floor(ctx.sampleRate * 0.14);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 650;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(now);
     }
 
     function playWin() {
@@ -60,9 +136,15 @@
       isEnabled: () => enabled,
       toggle: () => {
         enabled = !enabled;
+        if (ambientGain && ctx) {
+          ambientGain.gain.setTargetAtTime(enabled ? 0.045 : 0, ctx.currentTime, 0.15);
+        } else if (enabled) {
+          ensure();
+        }
         return enabled;
       },
       playClick,
+      playSplash,
       playWin
     };
   }
