@@ -108,15 +108,15 @@
     },
     {
       name: 'G1167: Grand Capstan',
-      difficulty: 'Master',
-      par: 6,
+      difficulty: 'Medium',
+      par: 8,
       bargeCount: 3,
-      bargeMass: 160,
-      fogDensity: 0.42,
-      fogDeadline: 140,
-      chainTensionScale: 1.35,
-      current: { angleDeg: -145, strength: 34, pulseFreq: 1.1, pulseAmp: 12 },
-      hint: 'Deliver all three barges: align the Fresnel prism and simple capstans to light the amber, cyan, and ruby docks.',
+      bargeMass: 120,
+      fogDensity: 0.15,
+      fogDeadline: 240,
+      chainTensionScale: 0.95,
+      current: { angleDeg: -145, strength: 18, pulseFreq: 0.7, pulseAmp: 6 },
+      hint: 'Easy finale: turn the prism slightly so the amber and cyan rays hit their docks, and adjust the ruby wheel.',
       emitters: [
         { id: 'em1', x: 96, y: 240, angle: 0, color: 'white' },
         { id: 'em2', x: 96, y: 455, angle: 0, color: 'ruby' }
@@ -127,14 +127,12 @@
         { id: 'r3', x: 840, y: 495, color: 'ruby' }
       ],
       capstans: [
-        { id: 'p1', x: 280, y: 240, angle: 30, stepDeg: 15, kind: 'prism', prismColors: ['amber', 'cyan'], prismSpread: 30 },
-        { id: 'c1', x: 522, y: 100, angle: 15, stepDeg: 15, links: [{ id: 'c2', ratio: -1 }] },
-        { id: 'c2', x: 522, y: 380, angle: -15, stepDeg: 15, links: [{ id: 'c1', ratio: -1 }] },
+        { id: 'p1', x: 280, y: 240, angle: 15, stepDeg: 15, kind: 'prism', prismColors: ['amber', 'cyan'], prismSpread: 30 },
+        { id: 'c1', x: 522, y: 100, angle: -15, stepDeg: 15 },
+        { id: 'c2', x: 522, y: 380, angle: 15, stepDeg: 15 },
         { id: 'c3', x: 460, y: 455, angle: 0, stepDeg: 15 }
       ],
-      walls: [
-        { x1: 680, y1: 190, x2: 680, y2: 300 }
-      ],
+      walls: [],
       shutters: []
     }
   ];
