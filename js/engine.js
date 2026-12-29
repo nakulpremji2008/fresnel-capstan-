@@ -1008,6 +1008,48 @@
       ctx.restore();
     }
 
+    function drawSeaFog() {
+      if (state.levelIndex < 1) return; // Keep Level 1 completely clear
+      const t = performance.now() * 0.001;
+      const density = Math.min(0.68, state.levelIndex * 0.16); // Gradually increases L2 -> L5
+
+      // Moving translucent sea fog bands drifting over the harbor and targets
+      ctx.save();
+      const bandCount = 3 + state.levelIndex;
+      for (let i = 0; i < bandCount; i++) {
+        const y = 70 + ((i * 115) % (H - 120));
+        const speed = 16 + (i % 3) * 9;
+        const w = 360 + (i % 2) * 140;
+        const x = ((t * speed + i * 270) % (W + w)) - w;
+        const bandAlpha = density * (0.34 + 0.16 * Math.sin(t * 0.55 + i * 1.7));
+
+        const grad = ctx.createRadialGradient(x + w * 0.5, y, 20, x + w * 0.5, y, w * 0.52);
+        grad.addColorStop(0, 'rgba(182, 208, 224, ' + bandAlpha.toFixed(3) + ')');
+        grad.addColorStop(0.6, 'rgba(130, 162, 184, ' + (bandAlpha * 0.55).toFixed(3) + ')');
+        grad.addColorStop(1, 'rgba(110, 145, 170, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, y - 95, w, 190);
+      }
+      ctx.restore();
+
+      // Volumetric rotating lighthouse beacon ray cutting through the sea fog
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(58, 68);
+      ctx.rotate(t * 0.38);
+      const rayGrad = ctx.createRadialGradient(0, 0, 12, 0, 0, 680);
+      rayGrad.addColorStop(0, 'rgba(255, 228, 155, ' + (0.22 + density * 0.2).toFixed(3) + ')');
+      rayGrad.addColorStop(0.55, 'rgba(255, 205, 115, ' + (0.08 + density * 0.08).toFixed(3) + ')');
+      rayGrad.addColorStop(1, 'rgba(255, 195, 100, 0)');
+      ctx.fillStyle = rayGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 680, -0.14, 0.14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
     function render() {
       ctx.clearRect(0, 0, view.width, view.height);
       ctx.save();
@@ -1022,6 +1064,7 @@
       drawReceivers();
       drawCapstans();
       drawParticles();
+      drawSeaFog();
 
       ctx.restore();
     }
