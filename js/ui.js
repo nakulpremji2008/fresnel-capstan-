@@ -70,9 +70,15 @@
   function createUI(engine) {
     const elSubtitle = document.getElementById('level-subtitle');
     const elLevel = document.getElementById('stat-level');
+    const elTimer = document.getElementById('stat-timer');
     const elMoves = document.getElementById('stat-moves');
     const elPar = document.getElementById('stat-par');
     const elBeacons = document.getElementById('stat-beacons');
+    const elCurrent = document.getElementById('stat-current');
+    const elTension = document.getElementById('stat-tension');
+    const elCapstan = document.getElementById('stat-capstan');
+    const elFog = document.getElementById('stat-fog');
+    const elEnergy = document.getElementById('stat-energy');
     const elHint = document.getElementById('hint-text');
 
     const btnMenu = document.getElementById('btn-menu');
@@ -275,6 +281,53 @@
 
       const litCount = state.receivers.filter((r) => r.lit).length;
       elBeacons.textContent = litCount + ' / ' + state.receivers.length;
+
+      // Dynamic timer
+      if (elTimer) {
+        if (typeof state.fogTimer === 'number') {
+          elTimer.textContent = Math.ceil(state.fogTimer) + 's';
+          elTimer.style.color = state.fogTimer <= 15 ? '#ff6b7a' : '#f0cf85';
+        } else {
+          elTimer.textContent = 'Open';
+          elTimer.style.color = '';
+        }
+      }
+
+      // Current direction & arrow
+      if (elCurrent && lvl.current) {
+        const deg = lvl.current.angleDeg;
+        elCurrent.textContent = deg + '°';
+      }
+
+      // Chain tension (live load from turning capstans)
+      if (elTension) {
+        let maxTurn = 0;
+        for (let i = 0; i < state.capstans.length; i++) {
+          const c = state.capstans[i];
+          maxTurn = Math.max(maxTurn, Math.abs(c.targetAngle - c.angle));
+        }
+        const pct = Math.min(100, Math.round((0.25 + Math.min(1, maxTurn / 10) * 0.75) * 100 * (lvl.chainTensionScale || 1)));
+        elTension.textContent = pct + '%';
+      }
+
+      // Capstan status
+      if (elCapstan) {
+        const isTurning = state.capstans.some((c) => Math.abs(c.targetAngle - c.angle) > 0.4);
+        elCapstan.textContent = isTurning ? 'Turning' : (state.ratchetEngaged ? 'Ratchet' : 'Free');
+      }
+
+      // Fog visibility
+      if (elFog) {
+        const d = typeof lvl.fogDensity === 'number' ? lvl.fogDensity : 0;
+        elFog.textContent = d <= 0.005 ? 'Clear' : Math.round((1 - d) * 100) + '%';
+      }
+
+      // Energy remaining based on turns & pull force
+      if (elEnergy) {
+        const energy = Math.max(0, Math.round(100 - state.moves * 4 * (state.pullForceScale || 1)));
+        elEnergy.textContent = energy + '%';
+      }
+
       btnUndo.disabled = state.undoStack.length === 0;
     }
 
