@@ -171,7 +171,7 @@
       hintBar.style.display = setHints.checked ? '' : 'none';
     });
     btnClearProgress.addEventListener('click', () => {
-      engine.state.bestStars = {};
+      engine.resetProgress();
       sound.playClick();
       btnClearProgress.textContent = 'Cleared!';
       setTimeout(() => { btnClearProgress.textContent = 'Reset Progress'; }, 1200);
@@ -228,20 +228,32 @@
     function showLevelSelect() {
       levelGrid.innerHTML = '';
       FC.LEVELS.forEach((lvl, idx) => {
+        const unlocked = idx <= engine.state.unlockedLevel;
         const tile = document.createElement('button');
-        tile.className = 'level-tile' + (idx === engine.state.levelIndex ? ' active' : '');
+        const diffClass = (lvl.difficulty || 'Easy').toLowerCase();
+        tile.className = 'level-tile'
+          + (idx === engine.state.levelIndex ? ' active' : '')
+          + (unlocked ? '' : ' locked');
+        tile.disabled = !unlocked;
         const best = engine.state.bestStars[idx] || 0;
-        const starStr = best > 0 ? '★'.repeat(best) + '☆'.repeat(3 - best) : 'Unlit';
+        const starStr = unlocked
+          ? (best > 0 ? '★'.repeat(best) + '☆'.repeat(3 - best) : 'Unlocked')
+          : 'Locked';
         tile.innerHTML =
-          '<span class="num">SECTOR ' + (idx + 1) + '</span>' +
+          '<div class="tile-top">' +
+            '<span class="num">LEVEL ' + (idx + 1) + '</span>' +
+            '<span class="diff-badge ' + diffClass + '">' + lvl.difficulty + '</span>' +
+          '</div>' +
           '<span class="name">' + lvl.name + '</span>' +
           '<span class="meta">Par ' + lvl.par + ' · ' + starStr + '</span>';
-        tile.addEventListener('click', () => {
-          hideMenu();
-          hideLevelSelect();
-          hideWin();
-          engine.loadLevel(idx);
-        });
+        if (unlocked) {
+          tile.addEventListener('click', () => {
+            hideMenu();
+            hideLevelSelect();
+            hideWin();
+            engine.loadLevel(idx);
+          });
+        }
         levelGrid.appendChild(tile);
       });
       levelsOverlay.classList.remove('hidden');

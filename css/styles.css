@@ -508,3 +508,39 @@ button.icon-btn {
     opacity: 0.55;
   }
 }
+
+/* Level difficulty badges & lock states */
+.tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+
+.diff-badge {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+
+.diff-badge.easy { color: #6ee7a8; }
+.diff-badge.medium { color: #57e6ff; }
+.diff-badge.hard { color: #ffbd59; }
+.diff-badge.expert { color: #ff8e5c; }
+.diff-badge.master { color: #ff6b7a; }
+
+.level-tile.locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+  border-color: rgba(142, 165, 184, 0.12);
+}
+
+.level-tile.locked:hover {
+  background: rgba(7, 19, 30, 0.72);
+  border-color: rgba(142, 165, 184, 0.12);
+}

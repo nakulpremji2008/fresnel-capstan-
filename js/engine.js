@@ -16,8 +16,33 @@
     let particles = [];
     let lastTrace = { segments: [], sparkPoints: [] };
 
+    const STORAGE_KEY = 'fc_progress_v1';
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            unlockedLevel: typeof parsed.unlockedLevel === 'number' ? parsed.unlockedLevel : 0,
+            bestStars: parsed.bestStars && typeof parsed.bestStars === 'object' ? parsed.bestStars : {}
+          };
+        }
+      } catch (_) {}
+      return { unlockedLevel: 0, bestStars: {} };
+    }
+    function saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          unlockedLevel: state.unlockedLevel,
+          bestStars: state.bestStars
+        }));
+      } catch (_) {}
+    }
+
+    const saved = loadProgress();
     const state = {
       levelIndex: 0,
+      unlockedLevel: saved.unlockedLevel,
       moves: 0,
       won: false,
       selectedId: null,
@@ -28,7 +53,7 @@
       walls: [],
       shutters: [],
       undoStack: [],
-      bestStars: {}
+      bestStars: saved.bestStars
     };
 
     function resize() {
@@ -191,6 +216,10 @@
             const lvl = FC.LEVELS[state.levelIndex];
             const stars = ui.computeStars(state.moves, lvl.par);
             state.bestStars[state.levelIndex] = Math.max(state.bestStars[state.levelIndex] || 0, stars);
+            if (state.levelIndex + 1 > state.unlockedLevel && state.levelIndex + 1 < FC.LEVELS.length) {
+              state.unlockedLevel = state.levelIndex + 1;
+            }
+            saveProgress();
             ui.showWin(state);
           }
         }
@@ -816,6 +845,13 @@
       resetLevel,
       nextLevel,
       prevLevel,
+      saveProgress,
+      resetProgress: () => {
+        state.unlockedLevel = 0;
+        state.bestStars = {};
+        saveProgress();
+        loadLevel(0);
+      },
       pushUndo,
       undo,
       applyRotation,

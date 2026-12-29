@@ -5,7 +5,8 @@
 
   FC.LEVELS = [
     {
-      name: 'I. First Light',
+      name: 'First Light',
+      difficulty: 'Easy',
       par: 3,
       hint: 'Drag or click the brass capstan wheel to rotate its mirror and reflect the amber beam into the beacon.',
       emitters: [
@@ -23,7 +24,8 @@
       shutters: []
     },
     {
-      name: 'II. Dual Bearing',
+      name: 'Dual Bearing',
+      difficulty: 'Medium',
       par: 5,
       hint: 'Two independent capstans. Steer the beam north at the first wheel, then east into the harbor beacon.',
       emitters: [
@@ -43,9 +45,10 @@
       shutters: []
     },
     {
-      name: 'III. Coupled Winch',
+      name: 'Coupled Winch',
+      difficulty: 'Hard',
       par: 4,
-      hint: 'Capstans A and B are gear-linked (dashed line): turning one counter-rotates the other.',
+      hint: 'Capstans A and B are linked by an anchor chain: turning one counter-rotates the other.',
       emitters: [
         { id: 'em1', x: 120, y: 450, angle: 0, color: 'amber' }
       ],
@@ -63,26 +66,8 @@
       shutters: []
     },
     {
-      name: 'IV. The Prism Gate',
-      par: 2,
-      hint: 'Rotate the Fresnel prism to split the white beam into amber and cyan rays that light both beacons.',
-      emitters: [
-        { id: 'em1', x: 120, y: 300, angle: 0, color: 'white' }
-      ],
-      receivers: [
-        { id: 'r1', x: 654, y: 130, color: 'amber' },
-        { id: 'r2', x: 654, y: 470, color: 'cyan' }
-      ],
-      capstans: [
-        { id: 'p1', x: 360, y: 300, angle: 45, stepDeg: 15, kind: 'prism', prismColors: ['amber', 'cyan'], prismSpread: 30 }
-      ],
-      walls: [
-        { x1: 800, y1: 180, x2: 800, y2: 420 }
-      ],
-      shutters: []
-    },
-    {
-      name: 'V. Tide Shutter',
+      name: 'Tide Shutter',
+      difficulty: 'Expert',
       par: 3,
       hint: 'Light the amber relay ring first to lift the tide shutter blocking the cyan lighthouse beam.',
       emitters: [
@@ -105,7 +90,8 @@
       ]
     },
     {
-      name: 'VI. G1167: Grand Capstan',
+      name: 'G1167: Grand Capstan',
+      difficulty: 'Master',
       par: 4,
       hint: 'Align the Fresnel prism and counter-rotating twin capstans to ignite both outer beacons simultaneously.',
       emitters: [
