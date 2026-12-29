@@ -94,23 +94,28 @@
     {
       name: 'G1167: Grand Capstan',
       difficulty: 'Master',
-      par: 4,
-      current: { angleDeg: -145, strength: 52, pulseFreq: 1.6, pulseAmp: 20 },
-      hint: 'Align the Fresnel prism and counter-rotating twin capstans to ignite both outer beacons simultaneously.',
+      par: 6,
+      bargeCount: 3,
+      fogDeadline: 150,
+      current: { angleDeg: -145, strength: 28, pulseFreq: 0.9, pulseAmp: 10 },
+      hint: 'Deliver all three barges: align the Fresnel prism and simple capstans to light the amber, cyan, and ruby docks.',
       emitters: [
-        { id: 'em1', x: 96, y: 300, angle: 0, color: 'white' }
+        { id: 'em1', x: 96, y: 240, angle: 0, color: 'white' },
+        { id: 'em2', x: 96, y: 455, angle: 0, color: 'ruby' }
       ],
       receivers: [
-        { id: 'r1', x: 830, y: 160, color: 'amber' },
-        { id: 'r2', x: 830, y: 440, color: 'cyan' }
+        { id: 'r1', x: 840, y: 120, color: 'amber' },
+        { id: 'r2', x: 840, y: 360, color: 'cyan' },
+        { id: 'r3', x: 840, y: 495, color: 'ruby' }
       ],
       capstans: [
-        { id: 'p1', x: 280, y: 300, angle: 30, stepDeg: 15, kind: 'prism', prismColors: ['amber', 'cyan'], prismSpread: 30 },
-        { id: 'c1', x: 522, y: 160, angle: 30, stepDeg: 15, links: [{ id: 'c2', ratio: -1 }] },
-        { id: 'c2', x: 522, y: 440, angle: -30, stepDeg: 15, links: [{ id: 'c1', ratio: -1 }] }
+        { id: 'p1', x: 280, y: 240, angle: 30, stepDeg: 15, kind: 'prism', prismColors: ['amber', 'cyan'], prismSpread: 30 },
+        { id: 'c1', x: 522, y: 100, angle: 15, stepDeg: 15, links: [{ id: 'c2', ratio: -1 }] },
+        { id: 'c2', x: 522, y: 380, angle: -15, stepDeg: 15, links: [{ id: 'c1', ratio: -1 }] },
+        { id: 'c3', x: 460, y: 455, angle: 0, stepDeg: 15 }
       ],
       walls: [
-        { x1: 680, y1: 240, x2: 680, y2: 360 }
+        { x1: 680, y1: 190, x2: 680, y2: 300 }
       ],
       shutters: []
     }

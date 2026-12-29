@@ -60,7 +60,8 @@
       bestStars: saved.bestStars,
       barges: [
         { homeX: 890, homeY: 72, x: 890, y: 72, vx: 0, vy: 0, mass: 120, angle: -0.08, seed: 0.5 },
-        { homeX: 170, homeY: 540, x: 170, y: 540, vx: 0, vy: 0, mass: 145, angle: 0.06, seed: 2.1 }
+        { homeX: 170, homeY: 540, x: 170, y: 540, vx: 0, vy: 0, mass: 145, angle: 0.06, seed: 2.1 },
+        { homeX: 890, homeY: 525, x: 890, y: 525, vx: 0, vy: 0, mass: 135, angle: -0.05, seed: 3.7 }
       ]
     };
 
