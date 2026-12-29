@@ -24,17 +24,24 @@
           const parsed = JSON.parse(raw);
           return {
             unlockedLevel: typeof parsed.unlockedLevel === 'number' ? parsed.unlockedLevel : 0,
-            bestStars: parsed.bestStars && typeof parsed.bestStars === 'object' ? parsed.bestStars : {}
+            bestStars: parsed.bestStars && typeof parsed.bestStars === 'object' ? parsed.bestStars : {},
+            bestTimes: parsed.bestTimes && typeof parsed.bestTimes === 'object' ? parsed.bestTimes : {},
+            settings: parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {}
           };
         }
       } catch (_) { }
-      return { unlockedLevel: 0, bestStars: {} };
+      return { unlockedLevel: 0, bestStars: {}, bestTimes: {}, settings: {} };
     }
     function saveProgress() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           unlockedLevel: state.unlockedLevel,
-          bestStars: state.bestStars
+          bestStars: state.bestStars,
+          bestTimes: state.bestTimes,
+          settings: {
+            ratchetEngaged: state.ratchetEngaged,
+            pullForceScale: state.pullForceScale
+          }
         }));
       } catch (_) { }
     }
@@ -47,8 +54,8 @@
       moves: 0,
       won: false,
       paused: false,
-      ratchetEngaged: true,
-      pullForceScale: 1.0,
+      ratchetEngaged: saved.settings.ratchetEngaged !== undefined ? Boolean(saved.settings.ratchetEngaged) : true,
+      pullForceScale: typeof saved.settings.pullForceScale === 'number' ? saved.settings.pullForceScale : 1.0,
       selectedId: null,
       hoveredId: null,
       emitters: [],
@@ -58,6 +65,8 @@
       shutters: [],
       undoStack: [],
       bestStars: saved.bestStars,
+      bestTimes: saved.bestTimes,
+      elapsedTime: 0,
       barges: [
         { homeX: 890, homeY: 72, x: 890, y: 72, vx: 0, vy: 0, mass: 120, angle: -0.08, seed: 0.5 },
         { homeX: 170, homeY: 540, x: 170, y: 540, vx: 0, vy: 0, mass: 145, angle: 0.06, seed: 2.1 },
@@ -102,6 +111,7 @@
 
       state.levelIndex = safeIdx;
       state.moves = 0;
+      state.elapsedTime = 0;
       state.won = false;
       state.lost = false;
       state.phase = 'playing';
@@ -220,6 +230,9 @@
 
     function update(dt) {
       if (state.paused) return;
+      if (!state.won && !state.lost) {
+        state.elapsedTime += dt;
+      }
       // Fog deadline countdown for timed harbor levels
       if (!state.won && !state.lost && typeof state.fogTimer === 'number') {
         state.fogTimer = Math.max(0, state.fogTimer - dt);
@@ -389,6 +402,11 @@
             const lvl = FC.LEVELS[state.levelIndex];
             const stars = ui.computeStars(state.moves, lvl.par);
             state.bestStars[state.levelIndex] = Math.max(state.bestStars[state.levelIndex] || 0, stars);
+            const tSec = Math.max(1, Math.round(state.elapsedTime));
+            const prevBest = state.bestTimes[state.levelIndex];
+            if (!prevBest || tSec < prevBest) {
+              state.bestTimes[state.levelIndex] = tSec;
+            }
             if (state.levelIndex + 1 > state.unlockedLevel && state.levelIndex + 1 < FC.LEVELS.length) {
               state.unlockedLevel = state.levelIndex + 1;
             }
