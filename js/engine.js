@@ -755,6 +755,19 @@
           ctx.stroke();
         }
 
+        // Ratchet teeth ring
+        const teeth = 24;
+        for (let tIdx = 0; tIdx < teeth; tIdx++) {
+          const ta = (tIdx * Math.PI * 2) / teeth;
+          const tr = c.wheelRadius - 4;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ta) * tr, Math.sin(ta) * tr);
+          ctx.lineTo(Math.cos(ta + 0.08) * (tr - 4), Math.sin(ta + 0.08) * (tr - 4));
+          ctx.strokeStyle = isSel ? 'rgba(240, 207, 133, 0.72)' : 'rgba(156, 120, 56, 0.55)';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+
         // Mirror or Prism core
         if (c.kind === 'prism') {
           ctx.fillStyle = 'rgba(215, 240, 255, 0.22)';
@@ -791,6 +804,24 @@
           ctx.arc(c.halfLen, 0, 5, 0, Math.PI * 2);
           ctx.fill();
         }
+        ctx.restore();
+
+        // Fixed brass ratchet pawl at top of wheel (kicks slightly during rotation)
+        const stepPhase = Math.abs(c.angle % (c.stepDeg || 15)) / (c.stepDeg || 15);
+        const pawlKick = Math.sin(stepPhase * Math.PI) * 0.24;
+        ctx.save();
+        ctx.translate(0, -c.wheelRadius - 10);
+        ctx.rotate(-pawlKick);
+        ctx.fillStyle = '#d4a654';
+        ctx.strokeStyle = '#3b280e';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-6, -3);
+        ctx.lineTo(6, -3);
+        ctx.lineTo(0, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
         ctx.restore();
 
         // Center hub
