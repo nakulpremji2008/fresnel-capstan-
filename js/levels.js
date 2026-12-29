@@ -26,25 +26,23 @@
     {
       name: 'Dual Bearing',
       difficulty: 'Medium',
-      par: 5,
-      fogDeadline: 75,
-      bargeCount: 1,
-      current: { angleDeg: 155, strength: 30, pulseFreq: 0.95, pulseAmp: 12 },
-      hint: 'Align the 3-node chain network through moving fog bands and light the dock beacon before the fog deadline.',
+      par: 4,
+      bargeCount: 2,
+      current: { angleDeg: 155, strength: 22, pulseFreq: 0.75, pulseAmp: 8 },
+      hint: 'Two barges, two docks, two separate routes. Align each capstan independently to guide both amber and cyan beams.',
       emitters: [
-        { id: 'em1', x: 110, y: 450, angle: 0, color: 'amber' }
+        { id: 'em1', x: 120, y: 230, angle: 0, color: 'amber' },
+        { id: 'em2', x: 120, y: 390, angle: 0, color: 'cyan' }
       ],
       receivers: [
-        { id: 'r1', x: 850, y: 450, color: 'amber' }
+        { id: 'r1', x: 520, y: 90, color: 'amber' },
+        { id: 'r2', x: 520, y: 520, color: 'cyan' }
       ],
       capstans: [
-        { id: 'c1', x: 360, y: 450, angle: 90, stepDeg: 15, links: [{ id: 'c2', ratio: -1 }] },
-        { id: 'c2', x: 360, y: 160, angle: 180, stepDeg: 15, links: [{ id: 'c1', ratio: -1 }] },
-        { id: 'c3', x: 740, y: 160, angle: 0, stepDeg: 15 }
+        { id: 'c1', x: 520, y: 230, angle: 90, stepDeg: 15 },
+        { id: 'c2', x: 520, y: 390, angle: 90, stepDeg: 15 }
       ],
-      walls: [
-        { x1: 550, y1: 310, x2: 550, y2: 560 }
-      ],
+      walls: [],
       shutters: []
     },
     {
